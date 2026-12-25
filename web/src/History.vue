@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { formatName, presetName, ranking } from './match'
-import { dateOf, logFor, type Game } from './storage'
+import { dateOf, logFor, when, type Game } from './storage'
 import { busy, current, games, linkSeats, numbers, people, personName, save, seatError, signed, status } from './library'
 import { daysAgo, inRange } from './stats'
 import Backup from './Backup.vue'
@@ -49,12 +49,12 @@ async function confirm(g:Game) {
       const {playerIds,created}=linkSeats(ids.value,g.book.config.names)
       const startedAt=date.value?date.value+(g.startedAt?.slice(10)??'T00:00:00.000'):null
       await save({games:[{ ...g, startedAt, playerIds, practice:practice.value }], people:created})
-    } else {
+    } else if (modal.value==='remove') {
+      await save({removeGameId:g.book.id})
+      open()
+    } else if (modal.value==='void') {
       const currentId=g===current.value?null:current.value?.book.id??null
-      if (modal.value==='remove') {
-        await save({removeEmpty:g.book.id,currentId})
-        open()
-      } else await save({games:[{...g, voided:!g.voided}],currentId})
+      await save({games:[{...g, voided:!g.voided}],currentId})
     }
     modal.value=''
   } catch(e) { error.value=(e as Error).message }
@@ -66,22 +66,31 @@ async function confirm(g:Game) {
       <button class="link" @click="open()">‹ 返回历史</button>
       <button @click="manage(detail)">日期与牌友</button>
       <button class="link" @click="error='';modal='void'">{{detail.voided?'恢复记录':'作废'}}</button>
-      <button v-if="!detail.book.entries.length" class="link danger" @click="error='';modal='remove'">清理空桌</button>
+      <button class="link danger" @click="error='';modal='remove'">删除</button>
     </div>
     <Table :past="detail" @resume="$emit('resume')"/>
-    <Modal v-if="modal" :title="modal==='edit'?'日期与牌友':modal==='remove'?'清理空桌':detail.voided?'恢复记录':'作废本场'" @close="modal=''">
+    <Modal v-if="modal" :title="modal==='edit'?'日期与牌友':modal==='remove'?'删除本场':detail.voided?'恢复记录':'作废本场'" @close="modal=''">
       <template v-if="modal==='edit'">
         <label>开桌日期 <input type="date" v-model="date"></label>
         <Seats fixed v-model="ids" :names="detail.book.config.names"/>
         <label><input type="checkbox" v-model="practice">练习场（不计战绩）</label>
         <p class="alert" v-if="seatError(ids)">{{seatError(ids)}}</p>
       </template>
-      <p v-else-if="modal==='remove'">确认删除这张没有任何计分记录的空桌？</p>
+      <template v-else-if="modal==='remove'">
+        <div>
+          <p>{{when(detail)}}<template v-if="detail.startedAt"> · 第 {{numbers.get(detail.book.id)}} 场</template> · {{status(detail)}}</p>
+          <b>{{detail.book.config.names.join('、')}}</b>
+        </div>
+        <p class="alert">将从本机永久删除本场和全部逐局明细，无法撤销。战绩会重新计算，牌友档案会保留。</p>
+      </template>
       <p v-else>{{detail.voided?'恢复后按原状态参与统计，未结算的牌局可继续。':'保留原始明细，移出本桌和战绩。可从历史恢复。'}}</p>
       <p class="alert" v-if="error" role="alert">{{error}}</p>
-      <button class="primary" :disabled="busy || (modal==='edit' && !!seatError(ids))" @click="confirm(detail)">
-        {{modal==='edit'?'保存':modal==='remove'?'确认清理':detail.voided?'确认恢复':'确认作废'}}
-      </button>
+      <div class="line">
+        <button v-if="modal==='remove'" class="grow" :disabled="busy" @click="modal=''">取消</button>
+        <button class="primary grow" :class="{danger:modal==='remove'}" :disabled="busy || (modal==='edit' && !!seatError(ids))" @click="confirm(detail)">
+          {{modal==='edit'?'保存':modal==='remove'?'确认删除':detail.voided?'确认恢复':'确认作废'}}
+        </button>
+      </div>
     </Modal>
   </template>
   <div v-else class="narrow page">

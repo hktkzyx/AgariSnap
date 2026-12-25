@@ -15,7 +15,7 @@ export interface Changes {
   games?: Game[]
   people?: Person[]
   currentId?: string | null
-  removeEmpty?: string
+  removeGameId?: string
 }
 
 export const emptyLibrary = (): Library => ({ games:[], people:[], currentId:null, revision:null })
@@ -133,11 +133,13 @@ function upsert<T>(original:T[], changes:T[], key:(item:T)=>string) {
 
 export async function writeLibrary(previous: Library, changes: Changes) {
   // Detach Vue proxies before opening the transaction. Write only records that changed.
-  const { games=[], people=[], currentId=previous.currentId, removeEmpty }: Changes = JSON.parse(JSON.stringify(changes))
-  if (removeEmpty) check(previous.games.find(g=>g.book.id===removeEmpty)?.book.entries.length===0)
+  const { games=[], people=[], currentId=previous.currentId, removeGameId }: Changes = JSON.parse(JSON.stringify(changes))
+  if (removeGameId!==undefined) {
+    check(previous.games.some(g=>g.book.id===removeGameId) && !games.some(g=>g.book.id===removeGameId))
+  }
   const next: Library = {
-    currentId, revision:crypto.randomUUID(),
-    games:upsert(previous.games.filter(g=>g.book.id!==removeEmpty),games,g=>g.book.id),
+    currentId:currentId===removeGameId?null:currentId, revision:crypto.randomUUID(),
+    games:upsert(previous.games.filter(g=>g.book.id!==removeGameId),games,g=>g.book.id),
     people:upsert(previous.people,people,p=>p.id),
   }
   validate(next)
@@ -156,10 +158,10 @@ export async function writeLibrary(previous: Library, changes: Changes) {
           return
         }
         const tables = tx.objectStore('tables')
-        if (removeEmpty) tables.delete(removeEmpty)
+        if (removeGameId!==undefined) tables.delete(removeGameId)
         for (const g of games) tables.put(g,g.book.id)
         for (const p of people) tx.objectStore('people').put(p,p.id)
-        meta.put({ currentId, revision:next.revision },'index')
+        meta.put({ currentId:next.currentId, revision:next.revision },'index')
       }
       tx.oncomplete = () => resolve(next)
       tx.onabort = () => reject(new Error('保存失败，请检查本机存储空间。原记录未改动。'))

@@ -306,6 +306,60 @@ def check_table(page, url):
     check_loop(page)
 
 
+def check_game_deletion(page):
+    """Use the three offline test games: empty, current with riichi, and settled."""
+    cards = page.locator(".game-card")
+    cards.last.click()
+    click(page, "删除")
+    dialog = page.get_by_role("dialog", name="删除本场")
+    expect(dialog).to_contain_text("大川")
+    expect(dialog).to_contain_text("无法撤销")
+    click(dialog, "取消")
+    expect(page.locator(".ranks strong").first).to_have_text("+37 PT")
+
+    stale = page.context.new_page()
+    stale.goto(page.url)
+    stale.locator(".game-card").nth(1).click()
+    click(stale, "删除")
+    click(page, "删除")
+    click(dialog, "确认删除")
+    expect(cards).to_have_count(2)
+    click(stale, "确认删除")
+    expect(stale.get_by_role("alert")).to_contain_text("其他页面已更新牌局")
+    stale.close()
+
+    page.reload()
+    expect(cards).to_have_count(2)
+    click(page, "战绩")
+    expect(page.locator(".empty")).to_contain_text("暂无符合条件")
+    click(page, "本桌")
+    expect(page.locator("article strong").first).to_have_text("24,000")
+    click(page, "历史")
+    cards.last.click()
+    click(page, "删除")
+    click(dialog, "确认删除")
+    expect(cards).to_have_count(1)
+    page.reload()
+    with page.expect_download() as info:
+        click(page, "全库备份")
+    remaining = json.loads(info.value.path().read_text())
+    assert remaining["currentId"] is None and len(remaining["people"]) == 4
+    assert len(remaining["games"]) == 1 and not remaining["games"][0]["book"]["entries"]
+    click(page, "本桌")
+    expect(button(page, "开始牌局")).to_be_visible()
+    click(page, "历史")
+    cards.first.click()
+    click(page, "作废")
+    click(page, "确认作废")
+    expect(button(page, "恢复记录")).to_be_visible()
+    click(page, "删除")
+    click(dialog, "确认删除")
+    expect(page.locator(".empty")).to_contain_text("开桌后会自动保存")
+    page.reload()
+    expect(page.locator(".empty")).to_contain_text("开桌后会自动保存")
+    print("offline deletion, cancellation, stale tab, stats and backup OK")
+
+
 def check_records(browser, url):
     """Isolate real IndexedDB upgrades, backups, and the new UI from any existing data."""
     errors = []
@@ -418,6 +472,8 @@ def check_records(browser, url):
     expect(other.locator(".stat-hero")).to_contain_text("大川改名")
     fit(other)
     other.context.close()
+    check_game_deletion(page)
+    fit(page)
     page.context.close()
 
     install_old = """book => new Promise((resolve,reject)=>{
