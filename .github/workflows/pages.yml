@@ -85,7 +85,8 @@ jobs:
         run: |
           git rm -r --ignore-unmatch -- assets 'workbox-*.js'
           tar -xf "$RUNNER_TEMP/pages/artifact.tar"
-          test -s index.html && test -s sw.js
+          test -s index.html
+          test -s sw.js
           touch .nojekyll
           git add --all
           if ! git diff --cached --quiet; then
@@ -94,5 +95,17 @@ jobs:
             git commit -m "Publish AgariSnap from $GITHUB_SHA"
             git push origin HEAD:gh-pages
           fi
-          # GITHUB_TOKEN pushes do not trigger the built-in Pages workflow.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          # Some repositories schedule the branch build on push. Avoid cancelling it.
+          target=$(git rev-parse HEAD)
+          for attempt in {1..30}; do
+            read -r commit status < <(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq '[.commit,.status] | @tsv')
+            if [[ "$commit" == "$target" ]]; then
+              if [[ "$status" == built ]]; then exit 0; fi
+              if [[ "$status" == errored ]]; then exit 1; fi
+            elif [[ "$attempt" == 3 ]]; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+            fi
+            sleep 6
+          done
+          echo "::error::Timed out waiting for Pages build $target"
+          exit 1

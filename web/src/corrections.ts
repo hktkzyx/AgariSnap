@@ -5,6 +5,7 @@ type Edit = { kind:'replace'|'confirm'|'insert'; index:number; tile:Tile }
   | { kind:'remove'; index:number }
 export interface Feedback {
   consent: string
+  originChecked?: boolean
   image: Blob
   sample: Reply & { schema_version:1; edits:Edit[] }
 }
@@ -52,6 +53,7 @@ export class Corrections {
     const { request_id, model_version, tiles: original } = this.reply
     return {
       consent:this.consent, image:this.image,
+      originChecked:this.reply.originChecked,
       sample:{ schema_version:1, request_id, model_version, tiles:original, edits },
     }
   }

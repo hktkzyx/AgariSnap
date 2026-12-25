@@ -54,7 +54,11 @@
 
 仅在用户对当前服务主动启用后，前端才会提交新识别的核对记录。单手在「完成，下一手」时收集，牌局在写账成功后按赢家分别收集。手输、试用示例、清空、重拍前的旧结果、移除照片或取消入账均不会提交。没有有效修改或明确确认的样本会跳过。
 
-客户端使用同源 `multipart/form-data` 和请求头 `X-AgariSnap-Feedback: 1`，提交最初识别使用的 JPEG 裁图 `image` 和 JSON 字符串 `sample`。文件和总请求大小限制沿用识别接口，尺寸最大 2400 × 1600，标注最多 15 KiB。示例如下。
+客户端使用 `multipart/form-data`，提交最初识别使用的 JPEG 裁图 `image` 和 JSON 字符串 `sample`。文件和总请求大小限制沿用识别接口，尺寸最大 2400 × 1600，标注最多 15 KiB。
+
+同源和普通外部服务使用请求头 `X-AgariSnap-Feedback: 1`。启用 `pages_client` 的网关仅向精确匹配的 Origin 且 `Sec-Fetch-Mode: cors` 的客户端返回识别响应头 `AgariSnap-Feedback-Mode: trusted-origin`。公开版将此模式绑定到本次待传样本，提交时由网关再次校验来源和浏览器请求模式，再补上内部请求头。这样不会触发缺少登录 Cookie 的 OPTIONS 预检。普通表单导航和其他来源均不适用。两种方式都需要服务方单独执行身份认证。
+
+示例如下。
 
 ```json
 {

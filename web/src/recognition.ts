@@ -7,7 +7,13 @@ export interface Reading {
   candidates: {tile: Face; score: number}[]
   flags: ('disagreement' | 'low_confidence')[]
 }
-export interface Reply { request_id: string; model_version: string; tiles: Reading[] }
+export interface Reply {
+  request_id: string
+  model_version: string
+  tiles: Reading[]
+  // Client-only transport metadata, kept out of the training sample.
+  originChecked?: boolean
+}
 const validNumber = (x: number) => Number.isFinite(x) && x >= 0 && x <= 1
 
 function validate(r: Reply, id: string) {
@@ -43,26 +49,30 @@ async function request(target: Service, endpoint: 'health' | 'recognize', signal
   if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) {
     throw new Error('识别服务不可用，请核对服务地址')
   }
-  return response.json()
+  return response
 }
 
 export async function checkService(target: Service, signal: AbortSignal) {
-  const data = await request(target,'health',signal)
+  const response = await request(target,'health',signal)
+  const data = await response.json()
   if (data?.status !== 'ok' || typeof data.recognition_ready !== 'boolean') {
     throw new Error('响应与 AgariSnap 不兼容，请核对服务地址')
   }
   if (!data.recognition_ready) throw new Error('连接成功，识别模型尚未就绪')
 }
 
-export async function recognize(image: Blob, signal: AbortSignal) {
+export async function recognize(image: Blob, signal: AbortSignal): Promise<Reply> {
   const target = service.value
   if (!target) throw new Error('请先设置识别服务')
   const id = crypto.randomUUID()
   const body = new FormData()
   body.append('request_id',id)
   body.append('image',image,'tiles.jpg')
-  const data: Reply = await request(target, 'recognize', signal, body)
+  const response = await request(target, 'recognize', signal, body)
+  const data: Reply = await response.json()
   if (!validate(data,id)) throw new Error('识别响应无效，请重试')
   if (!data.tiles.length) throw new Error('未找到手牌，请靠近牌面重新拍摄')
-  return data
+  const originChecked = target.base !== '/api'
+    && response.headers.get('AgariSnap-Feedback-Mode') === 'trusted-origin'
+  return { request_id:id, model_version:data.model_version, tiles:data.tiles, originChecked }
 }

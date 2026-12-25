@@ -9,7 +9,7 @@
 }
 
 # Optional. Import with a single trusted HTTPS origin in the local access.caddy.
-# Access still protects the site. Only acknowledge the browser's preflight here.
+# Access still authenticates the user on every request.
 (pages_client) {
 	@pages_api {
 		path /api/health /api/recognize /api/feedback
@@ -22,6 +22,25 @@
 		Access-Control-Allow-Headers X-AgariSnap-Feedback
 		+Vary Origin
 	}
+	# Access may deny credential-free OPTIONS. Advertise form submission only
+	# to JS from the configured origin, never to ordinary form navigations.
+	@pages_recognition {
+		method POST
+		path /api/recognize
+		header Origin {args[0]}
+		header Sec-Fetch-Mode cors
+	}
+	header @pages_recognition {
+		Access-Control-Expose-Headers AgariSnap-Feedback-Mode
+		AgariSnap-Feedback-Mode trusted-origin
+	}
+	@pages_feedback {
+		method POST
+		path /api/feedback
+		header Origin {args[0]}
+		header Sec-Fetch-Mode cors
+	}
+	request_header @pages_feedback X-AgariSnap-Feedback 1
 	@pages_preflight {
 		method OPTIONS
 		path /api/feedback

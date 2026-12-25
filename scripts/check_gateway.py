@@ -48,10 +48,29 @@ def check_pages_client(base, identity):
         assert r.status == 204
         assert r.headers.get("Access-Control-Allow-Origin") == origin
         assert r.headers.get("Access-Control-Allow-Headers") == "X-AgariSnap-Feedback"
+
+    # Empty bodies only. A trusted form should reach media type validation (415).
+    def post(path, request_headers, status):
+        try:
+            with urlopen(Request(base + path, data=b"", headers=request_headers), timeout=5):
+                raise AssertionError("Empty form accepted")
+        except HTTPError as error:
+            assert error.code == status, error.code
+            return error.headers
+
+    cors = {**headers, "Sec-Fetch-Mode": "cors"}
+    r = post("/api/recognize", cors, 415)
+    assert r.get("AgariSnap-Feedback-Mode") == "trusted-origin"
+    assert r.get("Access-Control-Expose-Headers") == "AgariSnap-Feedback-Mode"
+    post("/api/feedback", cors, 415)
+    post("/api/feedback", {"Origin": origin, "Sec-Fetch-Mode": "cors"}, 401)
+    post("/api/feedback", {**cors, "Origin": origin + ".invalid"}, 403)
+    post("/api/feedback", {**cors, "Sec-Fetch-Mode": "navigate"}, 403)
+    post("/api/feedback", headers, 403)
     headers["Origin"] = origin + ".invalid"
     with urlopen(Request(base + "/api/health", headers=headers), timeout=5) as r:
         assert "Access-Control-Allow-Origin" not in r.headers
-    print("Optional Pages client: exact origin, API only, feedback preflight OK")
+    print("Pages API: exact origin, authentication, fetch mode and feedback preflight OK")
 
 
 def main():

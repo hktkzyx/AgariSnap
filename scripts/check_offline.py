@@ -691,7 +691,7 @@ def check_feedback(page, upload, *, pages=False):
     page.context.set_offline(False)
     expect(status).to_have_text("纠错样本已保存")
     [first] = page.evaluate("feedback")
-    assert first["jpeg"] and first["optIn"]
+    assert first["jpeg"] and first["customHeader"] is (not pages)
     sample = first["sample"]
     assert set(sample) == {"request_id", "model_version", "tiles", "edits", "schema_version"}
     assert sample["edits"] == [{"kind": "replace", "index": 8, "tile": "7p"}]
@@ -738,7 +738,9 @@ def check_feedback(page, upload, *, pages=False):
     expect(dialog).to_contain_text("待上传 2 手")
     click(dialog, "重试上传")
     expect(dialog).to_contain_text("待上传 0 手")
-    assert len({item["sample"]["request_id"] for item in page.evaluate("feedback")}) == 3
+    sent = page.evaluate("feedback")
+    assert len({item["sample"]["request_id"] for item in sent}) == 3
+    assert any(item["customHeader"] for item in sent[1:])  # an API without a negotiated form mode
     click(dialog, "完成")
     enable(False)
     print("opt-in feedback, partial review, cancellation, offline retry and multiple winners OK")
@@ -845,7 +847,7 @@ def check_capture(browser, url, *, pages=False):
           const file=opts.body.get('image')
           window.feedback.push({
             jpeg:file.size>0 && file.type==='image/jpeg',
-            optIn:opts.headers['X-AgariSnap-Feedback']==='1',
+            customHeader:opts.headers?.['X-AgariSnap-Feedback']==='1',
             sample:JSON.parse(opts.body.get('sample'))
           })
           return Response.json({status:'saved'})
@@ -866,7 +868,9 @@ def check_capture(browser, url, *, pages=False):
           candidates:[{tile,score:.62},...(i===8?[{tile:'7p',score:.58}]:[])],
           flags:i===8?['disagreement']:[]
         }))
-        return Response.json({request_id:id,model_version:'fixture',tiles})
+        const headers=pages && window.mode!=='second'
+          ? {'AgariSnap-Feedback-Mode':'trusted-origin'} : {}
+        return Response.json({request_id:id,model_version:'fixture',tiles},{headers})
       }
     }""",
         pages,

@@ -83,7 +83,8 @@ async function send(item: Feedback) {
   const timer = window.setTimeout(() => upload?.abort(),10000)
   try {
     const r = await fetch(target.base + '/feedback',{
-      method:'POST', body, headers:{ 'X-AgariSnap-Feedback':'1' },
+      method:'POST', body,
+      headers:isPages && item.originChecked ? undefined : { 'X-AgariSnap-Feedback':'1' },
       credentials:serviceCredentials(target), referrerPolicy:'no-referrer',
       signal:upload.signal, redirect:'manual', cache:'no-store',
     })

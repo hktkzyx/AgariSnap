@@ -16,7 +16,9 @@
 import pages_client https://owner.github.io
 ```
 
-该配置只为三个 API 设置跨域响应头，允许指定来源携带登录状态。识别和反馈仍需通过原来的身份验证。其他网关需允许 `GET /api/health`、`POST /api/recognize` 和 `POST /api/feedback`，并为纠错请求处理带 `X-AgariSnap-Feedback` 的 OPTIONS 预检。若使用 Cloudflare Access，可在[应用的 CORS 设置](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/cors/)中让边缘响应预检，指定同一来源、POST、上述请求头和允许凭据。测试连接成功后还应单独验证纠错补传。
+该配置只为三个 API 设置跨域响应头，允许指定来源携带登录状态。识别和反馈仍需通过原来的身份验证。本网关对指定来源的跨域浏览器请求校验 Origin 和 Sec-Fetch-Mode，在识别响应中[协商纠错提交方式](../api.md#post-apifeedback)。测试连接成功后还应单独验证纠错补传。
+
+其他网关需允许 `GET /api/health`、`POST /api/recognize` 和 `POST /api/feedback`，并为传统纠错请求处理带 `X-AgariSnap-Feedback` 的 OPTIONS 预检。若使用 Cloudflare Access，可在[应用的 CORS 设置](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/cors/)中让边缘响应预检，指定同一来源、POST、上述请求头和允许凭据。
 
 ## 本机状态
 
