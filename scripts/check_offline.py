@@ -320,7 +320,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--production", action="store_true")
     if parser.parse_args().production:
-        check("http://127.0.0.1:8080/")
+        check("http://127.0.0.1:8225/")
         return
     dist = Path(__file__).resolve().parents[1] / "web" / "dist"
     handler = partial(Preview, directory=str(dist))

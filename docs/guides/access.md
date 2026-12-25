@@ -2,17 +2,21 @@
 
 ## 本机状态
 
-生产目录为 `~/agarisnap-prod`，Docker Compose 项目为 `agarisnap`。Caddy 只发布 `127.0.0.1:8080:80`，提供 PWA 静态资源及同源 API。FastAPI 仅连接内部容器网络。两个容器采用 `unless-stopped`，Docker 启动后可恢复运行。未修改隧道、域名、Access、主机防火墙或其他项目。
+生产目录为 `~/agarisnap-prod`，Docker Compose 项目为 `agarisnap`。Caddy 只发布 `127.0.0.1:8225:80`，提供 PWA 静态资源及同源 API。FastAPI 仅连接内部容器网络。两个容器采用 `unless-stopped`，Docker 启动后可恢复运行。部署脚本不会修改隧道、域名、Access 或主机防火墙。
 
 ```sh
 cd ~/agarisnap-prod
 ./manage status
-curl -fsS http://127.0.0.1:8080/api/health
+curl -fsS http://127.0.0.1:8225/api/health
 readlink current
 readlink previous
 ```
 
-应得到 `{"status":"ok","recognition_ready":true}`。本机回环入口供可信本地进程直接使用，无登录密码。默认仅接受 Host 为 `127.0.0.1` 或 `localhost`。Host 限制不能取代身份认证。可在客户机执行 `ssh -N -L 8080:127.0.0.1:8080 用户名@服务器`，再在客户机浏览器打开 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。
+应得到 `{"status":"ok","recognition_ready":true}`。本机回环入口供可信本地进程直接使用，无登录密码。默认仅接受 Host 为 `127.0.0.1` 或 `localhost`。Host 限制不能取代身份认证。可在客户机执行 `ssh -N -L 8225:127.0.0.1:8225 用户名@服务器`，再在客户机浏览器打开 [http://127.0.0.1:8225/](http://127.0.0.1:8225/)。
+
+### 从旧端口迁移牌局
+
+浏览器按协议、主机和端口分别存储账本。若原来在 8080 使用过，请在原浏览器、原地址进入「四人牌局」导出 JSON，再到新地址导入。旧站已缓存时可断网重开。若旧站通过 SSH 转发访问，可临时使用 `ssh -N -L 8080:127.0.0.1:8225 用户名@服务器` 恢复原入口，导出后关闭转发。导入会替换目标地址的当前牌局。回退到旧制品也会恢复其旧端口，先用 `./manage status` 确认端口与隧道目标一致。
 
 ## 构建与升级
 
@@ -36,9 +40,30 @@ cd ~/agarisnap-prod
 
 `./manage stop` 停止服务，`./manage start` 启动当前版本。回退前先导出当前账本，确认目标版本支持其格式。应用在浏览器本地写入，一次 IndexedDB 事务同时提交操作记录和新状态。启动和恢复网络时检查更新，Service Worker 等旧页面全部关闭后才切换。看到「新版本已就绪」时先完成当前手牌，再关闭同源所有标签页和已安装应用后重开。
 
-## 公网接入留给部署者
+## 用现有 Cloudflare Tunnel 从公网访问
 
-1. 在 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) 保护整个目标主机名，包括首页和 `/api/*`。只授权指定身份，检查更具体的路径规则。
-2. 核对所用模型的[许可说明](../experiments/2026-12-25-recognition.md)。给[现有隧道](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)新增单独路由，服务地址填 `http://127.0.0.1:8080`。在[源站参数](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/)把 **HTTP Host Header** 设为 `127.0.0.1`，启用 **Protect with Access** 并关联应用。若保留公网域名作为源站 Host，默认网关会返回 403。
-3. 禁止缓存 API 和登录跳转，关闭请求体及图片日志。照片会经公网代理转发。先用无痕窗口验证首页和 API 都需要登录，再用授权账号在安卓 Chrome 下验证安装、相机、弱网切换和登录过期。
-4. 公网域名与回环地址有各自的 IndexedDB 和缓存。切换前先导出已有牌局。断网下可访问已缓存数据，手机需做好锁屏保护。发现未授权访问时，先停本应用路由并保留 Access 策略。
+以下假设 `cloudflared` 在同一台宿主机上运行，隧道由控制台管理。用自己在 Cloudflare 托管的域名替换 `example.com`，选择未使用的子域名。无需开放 8225 入站端口或将网关绑定到公网。对外提供服务前核对[模型许可说明](../experiments/2026-12-25-recognition.md)。
+
+### 1. 先限制访问者
+
+在 [Cloudflare 控制台](https://dash.cloudflare.com/) 进入 **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**。添加公共主机名 `agari.example.com`，路径留空，让保护范围覆盖首页、静态文件和 `/api/*`。
+
+创建并关联一条 **Allow** 策略，在 **Include → Emails** 里逐个填允许访问的邮箱。选择已有身份提供商，或在 **Zero Trust → Integrations → Identity providers** 添加 [One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) 并在该应用启用邮箱验证码。保存[自托管应用](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)。避免对这个主机名或 API 配置 Bypass。
+
+### 2. 给现有隧道添加路由
+
+进入 **Networking → Tunnels**，选择连接本机的 Healthy 隧道，打开 **Routes → Add route → Published application**。按[路由说明](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)和[源站参数](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/)填写后保存。
+
+| 字段 | 填写内容 |
+| --- | --- |
+| Subdomain / Domain | `agari` / `example.com`，与 Access 应用一致 |
+| Path | 留空 |
+| Service URL | `http://127.0.0.1:8225`。分开填写时选 HTTP，地址填 `127.0.0.1:8225` |
+| Additional application settings → HTTP → HTTP Host Header | **`127.0.0.1`**，不含端口和协议 |
+| Protect with Access | 开启并选择刚建的应用。若要求填写 AUD，使用该应用的 Audience 标签 |
+
+### 3. 验收与排查
+
+1. 用手机移动网络，在无痕窗口分别打开 `https://agari.example.com/` 和 `https://agari.example.com/api/health`。未登录时两者都应要求认证或拒绝访问。若能直接读到健康状态，先停用该路由，检查 Access 的主机名、路径和策略。
+2. 用授权邮箱登录，再查健康接口的 `recognition_ready` 为 `true`，回首页允许摄像头权限并试拍。公网地址使用 HTTPS，无需加端口。登录后仍返回 403 时先检查 **HTTP Host Header**、Access 允许名单和应用关联。出现 502 时先在宿主机检查本机健康接口和隧道目标地址。
+3. 裁图将经过公网代理。避免缓存 API、登录跳转和记录图片请求体。断网时已缓存的手输和账本仍可访问，手机需做好锁屏保护。下线时仅移除本应用路由，保留 Access 策略和同隧道其他服务。
