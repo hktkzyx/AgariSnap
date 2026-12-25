@@ -1,0 +1,41 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+.secrets/
+.cloudflared/
+credentials.json
+
+# Developer tools
+.DS_Store
+.idea/
+.vscode/
+*.log
+*.swp
+*.tsbuildinfo
+node_modules/
+dist/
+coverage/
+.vite/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+test-results/
+playwright-report/
+
+# Private hands, exports and model artifacts
+/data/
+/models/
+/private/
+**/uploads/
+*.onnx
+*.pt
+*.pth
+*.sqlite*
