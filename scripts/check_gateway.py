@@ -35,7 +35,7 @@ def fetch(url, credential=None, post=False, host=None):
 
 def check_pages_client(base, identity):
     origin = "https://test-client.example"
-    headers = {"Authorization": identity, "Origin": origin}
+    headers = {"Authorization": "Basic " + identity, "Origin": origin}
     with urlopen(Request(base + "/api/health", headers=headers), timeout=5) as r:
         assert r.headers.get("Access-Control-Allow-Origin") == origin
         assert r.headers.get("Access-Control-Allow-Credentials") == "true"

@@ -2,7 +2,9 @@
 
 ## GitHub Pages 公开版
 
-仓库的 [Pages 工作流](../../.github/workflows/pages.yml) 在推送到 `main` 时自动执行。首次发布在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。需要重发时在 **Actions → GitHub Pages → Run workflow** 选择 `main`。只上传 `web/dist-pages`，不发布模型、后端、站点配置和任何登录凭据。默认站点路径为 `/AgariSnap/`，仓库改名时同步修改 [Vite 配置](../../web/vite.config.ts)。
+仓库的 [Pages 工作流](../../.github/workflows/pages.yml) 在推送到 `main` 时自动执行。本站使用 `gh-pages` 分支根目录发布，工作流会更新该分支的静态文件并请求 GitHub 重新构建。新仓库也可以在 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，直接部署构建产物。需要重发时在 **Actions → GitHub Pages → Run workflow** 选择 `main`。
+
+只发布 `web/dist-pages`，不上传模型、后端、站点配置和任何登录凭据。默认站点路径为 `/AgariSnap/`，仓库改名时同步修改 [Vite 配置](../../web/vite.config.ts)。
 
 公开版无需 API 即可手动算分、记账和备份。点「设置拍照识别」，输入例如 `https://api.example.com` 或 `https://example.com/mahjong/api`，测试连接只会请求对应的 `/api/health`。点击「上传裁图识别」前核对目的地址。网站不会代管用户密码。需要服务方的登录 Cookie 时，勾选「使用该服务的登录状态」，通过「前往服务登录」在新标签页验证后返回测试。浏览器阻止第三方 Cookie 时，直接打开服务方的同源站点。使用「识别服务设置」可更换或移除服务，操作前先处理待传样本。
 
