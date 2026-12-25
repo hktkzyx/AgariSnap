@@ -29,6 +29,7 @@ M2、M3 · 本机生产构建 local-02 · `yolo26n-e810bd30-r2-02bd18b3` · Chro
 
 - 主组错误为 P104、P106、P111、P123、P131、P142、P149、P171、P183、P201。P142 第 6 张三万被读成二万，两种读法均可和。首选导致庄家付 8000，其他两家各付 4000。核对后为 6000 和两份 3000，合计少收 4000。该位置有提示，已加入算分回归。
 - P115、P161、P163、P172、P192、P194、P195 分别检出 15、5、12、12、15、9、15 张。保留原图，提示补删、旋转重拍或手输。张数不符无法入账。
+- 另用 local-03 复测上述 7 手。脚本对照已知真值保留一致的片段，通过页面删除多检、前插或补入缺牌，并核对剩余标记，7/7 得到正确的四家支付。这一轮只检验手工纠错路径，原始失败数和计时不变。
 - 另测一排含三门赤五的 P076，14 张首选与图像相符。该来源不区分普通五和赤五，故单列，未计入上表。副露、杠和牌源由人输入，计分有自动化用例，尚无现场拍摄分组。
 - [架构试验](../../ARCHITECTURE.md)的三张调试图单独测试，每张都检出 13 张，前两张首选全对。第三张一索误读为五万，已提示。均未混入 125 手。
 
@@ -48,6 +49,7 @@ curl -fL https://www.kaggle.com/api/v1/datasets/download/wilsonanthony/mahjong-d
 sha256sum "$work/wilson.zip"
 uv run --script scripts/check_payments.py
 uv run --script scripts/validate_photos.py "$work/wilson.zip" "$work/ui.jsonl"
+uv run --script scripts/validate_photos.py "$work/wilson.zip" "$work/recovery.jsonl" --recover-counts
 ```
 
 现有部署复用 `~/agarisnap-prod/current/models` 即可。本次 `mahjong.onnx` 的 SHA-256 为 `e810bd3017181b5ed60696bbe23148a8750b1654a25567818fbf0a336c6cffe0`，`review.onnx` 为 `02bd18b39e28a8eb182ac1f8ef0fdf3c6def1f910e07454a5db8d56676e99f34`。首次重建可继续执行下列命令，训练缓存写在输出目录。不同 CPU 或软件版本生成的模型应重新测评。

@@ -9,6 +9,7 @@ import csv
 import json
 import re
 from collections import defaultdict
+from difflib import SequenceMatcher
 from hashlib import sha256
 from io import BytesIO
 from math import ceil
@@ -72,7 +73,30 @@ def complete(page):
     return [int(s.replace(",", "")) for s in page.locator(".payments b").all_text_contents()]
 
 
-def measure(page, row, data, manual, result):
+def repair_count(page, prediction, truth, expected):
+    # Separate follow-up experiment. Keep matching runs and edit through the visible controls.
+    buttons = page.locator(".rack-tiles button")
+    blocks = SequenceMatcher(None, prediction, truth).get_matching_blocks()
+    keep = {i for a, _, n in blocks for i in range(a, a + n)}
+    present = {i for _, b, n in blocks for i in range(b, b + n)}
+    for i in reversed(range(len(prediction))):
+        if i not in keep:
+            buttons.nth(i).click()
+            click(page, "删除")
+    for i, tile in enumerate(truth):
+        if i not in present:
+            if i < buttons.count():
+                buttons.nth(i).click()
+                click(page, "前插")
+            enter(page, [tile])
+        elif "flagged" in (buttons.nth(i).get_attribute("class") or ""):
+            buttons.nth(i).click()
+            enter(page, [tile])
+    assert buttons.count() == 14 and not page.locator(".rack-tiles .flagged").count()
+    assert complete(page) == expected
+
+
+def measure(page, row, data, manual, result, recover=False):
     truth = re.findall(r"\d[mpsz]", row["tiles"])
     east, other = int(row["east_pay"]), int(row["other_pay"])
     expected = [-east, east + other * 2, -other, -other]
@@ -107,6 +131,9 @@ def measure(page, row, data, manual, result):
     if len(prediction) != len(truth):
         result["failure"] = "count"
         result["missed"] = True
+        if recover:
+            repair_count(page, prediction, truth, expected)
+            result["recovered"] = True
         return
     errors = [i + 1 for i, p in enumerate(prediction) if p != truth[i]]
     result["missed"] = bool(set(errors) - set(result["flags"]))
@@ -159,8 +186,13 @@ def run():
     parser.add_argument("report", type=Path)
     parser.add_argument("--limit", type=int, default=125)
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--recover-counts", action="store_true", help="Retest count errors only")
     args = parser.parse_args()
     samples = crops(args.archive)
+    if args.recover_counts:
+        with SAMPLES.with_name("public-results.csv").open() as file:
+            ids = {r["id"] for r in csv.DictReader(file) if r["failure"] == "count"}
+        samples = [(row, img) for row, img in samples if row["id"] in ids]
     with sync_playwright() as pw, args.report.open("w") as out:
         browser = pw.chromium.launch()
         page = browser.new_page(
@@ -177,7 +209,7 @@ def run():
                     sleep(max(0, next_start - monotonic()))
                     next_start = monotonic() + 2.2
                 try:
-                    measure(page, row, data, manual, result)
+                    measure(page, row, data, manual, result, args.recover_counts)
                 except (Error, AssertionError, ValueError, KeyError) as e:
                     result["failure"] = type(e).__name__
                     print(row["id"], str(e)[:180], flush=True)
@@ -187,6 +219,12 @@ def run():
             if (idx + 1) % 25 == 0:
                 print("Checked", idx + 1, flush=True)
         browser.close()
+        if args.recover_counts:
+            ok = sum("confirmed" in r or r.get("recovered", False) for r in results)
+            print("Correct payments after count recovery", ok, "/", len(results))
+            if not results or ok != len(results):
+                raise SystemExit(1)
+            return
         report(results)
 
 
