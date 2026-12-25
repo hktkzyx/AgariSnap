@@ -1,6 +1,6 @@
 SHELL := /bin/sh
 
-.PHONY: setup check web api preview build smoke docs gitflow
+.PHONY: setup check web api preview build smoke docs gitflow deploy verify
 
 setup:
 	npm --prefix web ci --ignore-scripts --no-audit --no-fund
@@ -30,6 +30,13 @@ check: docs
 
 smoke: build
 	uv run --script scripts/check_offline.py
+
+deploy: check
+	scripts/deploy.sh
+
+verify:
+	uv run --script scripts/check_offline.py --production
+	python3 scripts/check_gateway.py
 
 gitflow:
 	sh scripts/setup-gitflow.sh

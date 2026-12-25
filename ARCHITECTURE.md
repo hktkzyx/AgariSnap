@@ -1,6 +1,6 @@
 # 一拍即和 · AgariSnap 技术架构
 
-本文描述目标架构和可行性试验。M0 已实现[固定手牌算分示例](web/src/example.ts)和[健康检查](api/main.py)。其余能力的实际进度以[开发计划](docs/plan.md)为准。
+[手牌与算分](web/src/scoring.ts)、[图像识别](api/detector.py)、[四人账本](web/src/match.ts)和[回环部署](docs/guides/access.md)已实现。下文保留选型和早期可行性试验，新模型与数据见[公开照片报告](docs/experiments/2026-12-25-recognition.md)，实测范围见[开发计划](docs/plan.md)。
 
 **首版选自部署 PWA。** 一台安卓手机拍牌、算分、记整场，其他人看屏幕。通常有网络，允许上传裁剪后的牌面。断网时仍能手输、算分、记账和结算 PT。先按四人日麻设计，桌规在开局时选定。
 
@@ -43,8 +43,8 @@ flowchart TD
   F -->|位置、候选牌、置信度| B
 ```
 
-- **手机端**建议用 Vue 3、TypeScript 和 Vite。通过 [Manifest](https://developer.mozilla.org/zh-CN/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) 提供安装入口，用 [Service Worker](https://developer.mozilla.org/zh-CN/docs/Web/Progressive_web_apps/Guides/Offline_and_background_operation) 预缓存页面、脚本、牌图和规则。显示离线就绪状态，对局中不强制更新。
-- **识别端**先用一台 CPU 主机。手机经 HTTPS、Cloudflare Access 和现有隧道到达[本机网关](docs/guides/access.md)。Caddy 提供静态文件并反代 [`POST /api/recognize`](docs/api.md)。应用启动时载入模型。接口仅接收重新编码并去掉元数据的裁图及请求 ID，返回裁图归一化坐标、标签、候选、置信度、模型版本和请求 ID。按请求处理，关闭图片留存与请求体日志，限制上传大小和频率。手动编辑或重拍后丢弃旧请求的结果。
+- **手机端**使用 Vue 3、TypeScript 和 Vite。通过 [Manifest](https://developer.mozilla.org/zh-CN/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) 提供安装入口，用 [Service Worker](https://developer.mozilla.org/zh-CN/docs/Web/Progressive_web_apps/Guides/Offline_and_background_operation) 预缓存页面、脚本、牌图和规则。显示离线就绪状态，对局中不强制更新。
+- **识别端**先用一台 CPU 主机。公网接入后，手机将经 HTTPS、Cloudflare Access 和现有隧道到达[本机网关](docs/guides/access.md)。Caddy 提供静态文件并反代 [`POST /api/recognize`](docs/api.md)。应用启动时载入模型。接口仅接收重新编码并去掉元数据的裁图及请求 ID，返回裁图归一化坐标、标签、候选、置信度、模型版本和请求 ID。按请求处理，关闭图片留存与请求体日志，限制上传大小和频率。手动编辑或重拍后丢弃旧请求的结果。
 - **规则与存储**放在手机。将视觉、算分、牌局存储分成独立接口。暂缓账号、房间同步和服务端战绩库。每次操作写入 [IndexedDB](https://developer.mozilla.org/zh-CN/docs/Web/API/IndexedDB_API)，保存局况及规则版本，恢复时从最近一笔已提交操作继续。可申请[持久存储](https://developer.mozilla.org/zh-CN/docs/Web/API/StorageManager/persist)，仍应提供整场 JSON 导出与恢复，以防清站点数据或换机。
 
 ## 让识别错误容易被发现

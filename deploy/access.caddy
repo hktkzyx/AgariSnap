@@ -1,0 +1,5 @@
+# Local origin only. Replace the host allowlist only after protecting the entire origin.
+@outside not host 127.0.0.1 localhost
+handle @outside {
+	respond 403
+}

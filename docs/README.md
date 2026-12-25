@@ -9,6 +9,7 @@
 | 理解记分人的操作路径 | [产品需求与范围](product.md) → [拍照核对规格](features/001-review.md) |
 | 理解选型和已知误差 | [架构与试验](../ARCHITECTURE.md) → [决策 0001](decisions/0001-scoring-boundary.md) |
 | 开发、联调和提交 | [贡献指南](../CONTRIBUTING.md) → [接口参考](api.md) → [本地验证](guides/development.md) |
+| 查看本机实测 | [照片与支付回归](experiments/2026-12-25-recognition.md) → [部署检查](releases/local.md) |
 | 到牌桌上验收 | [计分与识别验收](quality.md) → [试验记录模板](templates/experiment.md) |
 | 准备试用或回退版本 | [安全接入](guides/access.md) → [发布检查单](templates/release.md) → [变更记录](../CHANGELOG.md) |
 

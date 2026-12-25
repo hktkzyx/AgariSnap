@@ -1,19 +1,44 @@
-# 当前服务器的安全接入方案
+# 部署、回退与后续公网接入
 
-**规划阶段。** 本项目尚未部署。服务器已有由宿主机运行的 Cloudflare Tunnel，复用前先在管理台核对隧道、域名与访问权限。下文的 `mj.example.com` 只作示例。M0 的 Vite 与 Uvicorn 仅用于本机开发。
+## 本机状态
 
-## 预期链路
+生产目录为 `~/agarisnap-prod`，Docker Compose 项目为 `agarisnap`。Caddy 只发布 `127.0.0.1:8080:80`，提供 PWA 静态资源及同源 API。FastAPI 仅连接内部容器网络。两个容器采用 `unless-stopped`，Docker 启动后可恢复运行。未修改隧道、域名、Access、主机防火墙或其他项目。
 
-安卓 Chrome → HTTPS → Cloudflare Access → 现有隧道 → 宿主机 `127.0.0.1:8080` → 网关。网关提供生产版 PWA，将 `/api/*` 转给容器网络内的 FastAPI。
+```sh
+cd ~/agarisnap-prod
+./manage status
+curl -fsS http://127.0.0.1:8080/api/health
+readlink current
+readlink previous
+```
 
-1. 使用生产构建和同源网关。按 [Docker 端口映射说明](https://docs.docker.com/engine/network/port-publishing/)只发布 `127.0.0.1:8080:80`。识别服务不发布宿主机端口。检查其他容器、代理或公网入口是否能绕过访问控制。
-2. 先在 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) 创建自托管应用。覆盖整台主机名，路径留空，包含前端和 API。仅允许指定邮箱，优先选带多因素认证的登录方式。检查更具体的路径是否有意外放行规则。
-3. 再给[现有隧道添加应用路由](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)，只新增此域名并指向 `http://127.0.0.1:8080`。开启 [Protect with Access](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/#access-settings) 并关联本应用。保留其余域名和路由。
-4. 上传的裁图会经过 Cloudflare。不要在网关、应用或错误跟踪系统保存图像或请求体。关闭 API 缓存，设置上传限制与频率限制。登录过期后保留输入，提示重新验证，避免后台自动重试。
+应得到 `{"status":"ok","recognition_ready":true}`。本机回环入口供可信本地进程直接使用，无登录密码。默认仅接受 Host 为 `127.0.0.1` 或 `localhost`。Host 限制不能取代身份认证。可在客户机执行 `ssh -N -L 8080:127.0.0.1:8080 用户名@服务器`，再在客户机浏览器打开 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。
 
-## 验证与回退
+## 构建与升级
 
-- 在宿主机确认 `curl -i http://127.0.0.1:8080/api/health` 返回预期 JSON。核对 Docker 映射只绑定回环。确认该隧道的其他连接器也能到达同一服务，否则使用专用隧道。
-- 用未登录的无痕窗口和移动网络分别打开首页与 `/api/health`。两者均须触发登录或拒绝访问。再用获准账号检查 HTTPS、相机、安装、识别和弱网恢复。
-- 关闭网络重新打开已缓存应用，确认手输可用。Access 保护服务器请求，手机中已缓存的内容仍需锁屏保护。
-- 如发现未授权访问，先停用本应用的路由，保留 Access 规则，再排查。升级失败回切上一可用制品，核查账本格式及备份后再恢复写入。不要重建共享隧道。
+本机需有 Docker Compose v2.20.2+ 及[开发依赖](development.md)。从仓库根目录执行。首次部署将两份 ONNX 文件放在仓库外，来源、散列值和训练方法见[识别记录](../experiments/2026-12-25-recognition.md)。
+
+```sh
+make setup
+AGARISNAP_MODEL=/path/to/mahjong.onnx AGARISNAP_REVIEW=/path/to/review.onnx make deploy
+make verify
+```
+
+后续运行 `make deploy` 默认从 `current/models` 复用权重。每次部署创建独立的 `releases/<编号>`，内有前端构建、API 源码、带散列值的依赖、网关、模型和校验清单。首次构建需下载基础镜像和 Python 包。部署脚本验证校验清单、容器就绪、首页、识别状态和未知主机名拒绝后，更新 `current`、`previous` 链接。更新失败时尝试恢复原来的 `current`。
+
+```sh
+cd ~/agarisnap-prod
+./manage rollback
+./manage status
+# 需要恢复下线前的指定版本时，用实际编号替换 RELEASE
+./manage use RELEASE
+```
+
+`./manage stop` 停止服务，`./manage start` 启动当前版本。回退前先导出当前账本，确认目标版本支持其格式。应用在浏览器本地写入，一次 IndexedDB 事务同时提交操作记录和新状态。Service Worker 等旧页面全部关闭后才切换。升级后关闭同源所有标签页和已安装应用再重开，避免强制刷新正在编辑的手牌。
+
+## 公网接入留给部署者
+
+1. 在 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) 保护整个目标主机名，包括首页和 `/api/*`。只授权指定身份，检查更具体的路径规则。
+2. 核对所用模型的[许可说明](../experiments/2026-12-25-recognition.md)。给[现有隧道](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)新增单独路由，服务地址填 `http://127.0.0.1:8080`。在[源站参数](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/)把 **HTTP Host Header** 设为 `127.0.0.1`，启用 **Protect with Access** 并关联应用。若保留公网域名作为源站 Host，默认网关会返回 403。
+3. 禁止缓存 API 和登录跳转，关闭请求体及图片日志。照片会经公网代理转发。先用无痕窗口验证首页和 API 都需要登录，再用授权账号在安卓 Chrome 下验证安装、相机、弱网切换和登录过期。
+4. 公网域名与回环地址有各自的 IndexedDB 和缓存。切换前先导出已有牌局。断网下可访问已缓存数据，手机需做好锁屏保护。发现未授权访问时，先停本应用路由并保留 Access 策略。

@@ -2,7 +2,7 @@
 
 浏览器只请求相对路径 `/api/…`。开发时 Vite 转发到 `127.0.0.1:8000`。计划中的正式入口由 [Cloudflare Access](guides/access.md) 保护。API 不参与离线缓存。
 
-## GET /api/health · M0 可用
+## GET /api/health
 
 无请求体，成功返回 HTTP 200 和 `Cache-Control: no-store`。
 
@@ -10,11 +10,13 @@
 {"status":"ok","recognition_ready":false}
 ```
 
-`status` 表示 API 进程能响应。`recognition_ready` 表示模型能接受请求，当前固定为 `false`。手输与本地计算无需探测在线状态。[集成测试](../api/tests/test_health.py)
+`status` 表示 API 进程能响应。`recognition_ready` 表示模型能接受请求，示例为未配置模型时的结果。设置 `AGARISNAP_MODEL` 并成功加载后为 `true`，生产版还会加载 `AGARISNAP_REVIEW`。手输与本地计算无需探测在线状态。[集成测试](../api/tests/test_health.py)
 
-## POST /api/recognize · M2 草案，当前未注册
+## POST /api/recognize
 
-每次识别发送一张裁图。请求使用 `multipart/form-data`，包含字符串 `request_id` 和文件 `image`。客户端先校正方向、裁剪并重新编码 JPEG，不附原图或 EXIF。拟限制为 3 MiB、解码后最多 1200 万像素。服务端验证实际内容，请求结束即释放图像，不记录请求体。阈值以真机结果调整。
+每次识别发送一张裁图。请求使用 `multipart/form-data`，包含字符串 `request_id` 和文件 `image`。客户端先校正方向、裁剪并重新编码 JPEG，不附原图或 EXIF。请求 ID 只允许英文字母、数字、下划线和连字符，长度 1–64。文件类型为 `image/jpeg`，不超过 3 MiB，整个表单上限另加 16 KiB。服务端校验后解码，最多 1200 万像素，宽高至少 8 像素。仅在内存中处理，不记录请求体，不持久化照片。
+
+单进程每 60 秒最多 30 次尝试，串行推理，繁忙时返回 429。服务端从读取表单至等待推理共限 6 秒。超时返回 503，已经启动的推理结束前保留占位。浏览器等待 8.5 秒后可手动重试。所有 API 响应禁用缓存。
 
 返回 HTTP 200 的示意响应如下，仅展示一处检测。示例使用一行 13 张中第 9 张的分歧。
 
@@ -46,4 +48,4 @@
 | 429 / 503 / 超时 | 可主动重试或手输，不自动重传 |
 | 401 / 403 / Access 登录跳转或非 JSON | 提示重新登录，保留局况，不将登录页缓存为结果 |
 
-M2 应覆盖请求格式、边界、模型未就绪、晚到响应和错误恢复等契约测试。
+[API 测试](../api/tests/test_recognize.py)覆盖请求格式、边界、限流和超时。[前端契约测试](../web/src/recognition.test.ts)与[浏览器测试](../scripts/check_offline.py)覆盖晚到响应和错误恢复。
