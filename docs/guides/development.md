@@ -33,7 +33,7 @@ make api
 | `make check` | Markdown 链接、Ruff、API 测试、Vitest、类型检查和生产构建 |
 | `make smoke` | 临时回环端口，320、390、1200 像素，断网冷启动、完整模拟半庄、导入和支付、模拟相机、F001 分歧与错误恢复 |
 | `make deploy` | 构建校验并部署到当前用户目录，首次部署先按[部署说明](access.md)指定模型 |
-| `make verify` | 对本机 8080 重跑浏览器测试，并用另一个回环端口临时启用 Caddy 登录挑战。使用独立测试浏览器和临时身份 |
+| `make verify` | 对本机 8225 重跑浏览器测试，并用另一个回环端口临时启用 Caddy 登录挑战。使用独立测试浏览器和临时身份 |
 | `make gitflow` | 新克隆后设置项目分支配置，见[贡献指南](../../CONTRIBUTING.md) |
 
 浏览器测试使用 Playwright 1.58.0，缺 Chromium 时运行 `uvx --from playwright==1.58.0 playwright install chromium`。测试中的模拟视频源只验证交互与释放摄像头，实拍图像通过真实识别接口验证，见[测量方法](../experiments/2026-12-25-recognition.md)。

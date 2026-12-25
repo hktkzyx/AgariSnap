@@ -7,9 +7,13 @@ activate() {
     case "$target" in "$base"/releases/*) ;; *) exit 2 ;; esac
     (cd "$target" && sha256sum -c SHA256SUMS --quiet)
     docker compose -p agarisnap -f "$target/compose.yaml" up -d --build --wait --wait-timeout 90
-    curl --retry 5 --retry-all-errors -fsS http://127.0.0.1:8080/api/health | grep -q '"recognition_ready":true'
-    curl -fsS http://127.0.0.1:8080/ | grep -q 'AgariSnap'
-    test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: outside.invalid' http://127.0.0.1:8080/api/health)" = 403
+    # Earlier releases may publish a different loopback port on rollback.
+    binding=$(docker compose -p agarisnap -f "$target/compose.yaml" port web 80)
+    case "$binding" in 127.0.0.1:*) ;; *) echo "Expected a loopback web binding" >&2; exit 1 ;; esac
+    origin="http://$binding"
+    curl --retry 5 --retry-all-errors -fsS "$origin/api/health" | grep -q '"recognition_ready":true'
+    curl -fsS "$origin/" | grep -q 'AgariSnap'
+    test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: outside.invalid' "$origin/api/health")" = 403
     if [ -L current ] && [ "$(realpath current)" != "$target" ]; then
         ln -sfn "$(readlink current)" previous
     fi

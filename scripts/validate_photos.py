@@ -22,7 +22,6 @@ from PIL import Image
 from playwright.sync_api import Error, sync_playwright
 
 SAMPLES = Path(__file__).resolve().parents[1] / "docs/experiments/public-hands.csv"
-URL = "http://127.0.0.1:8080/"
 
 
 def crops(archive):
@@ -185,7 +184,7 @@ def run():
     parser.add_argument("archive", type=Path)
     parser.add_argument("report", type=Path)
     parser.add_argument("--limit", type=int, default=125)
-    parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--port", type=int, default=8225)
     parser.add_argument("--recover-counts", action="store_true", help="Retest count errors only")
     args = parser.parse_args()
     samples = crops(args.archive)
@@ -199,7 +198,7 @@ def run():
             viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
         )
         page.set_default_timeout(10000)
-        page.goto(URL.replace("8080", str(args.port)))
+        page.goto(f"http://127.0.0.1:{args.port}/")
         results = []
         next_start = 0
         for idx, (row, data) in enumerate(samples[: args.limit]):
