@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+base=$(pwd -P)
+activate() {
+    target=$(realpath "$1")
+    case "$target" in "$base"/releases/*) ;; *) exit 2 ;; esac
+    (cd "$target" && sha256sum -c SHA256SUMS --quiet)
+    docker compose -p agarisnap -f "$target/compose.yaml" up -d --build --wait --wait-timeout 90
+    curl --retry 5 --retry-all-errors -fsS http://127.0.0.1:8080/api/health | grep -q '"recognition_ready":true'
+    curl -fsS http://127.0.0.1:8080/ | grep -q 'AgariSnap'
+    test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: outside.invalid' http://127.0.0.1:8080/api/health)" = 403
+    if [ -L current ] && [ "$(realpath current)" != "$target" ]; then
+        ln -sfn "$(readlink current)" previous
+    fi
+    ln -sfn "releases/$(basename "$target")" current
+}
+case "${1:-status}" in
+    use) activate "releases/$2" ;;
+    rollback) activate previous ;;
+    start) activate current ;;
+    status) docker compose -p agarisnap -f "$(realpath current)/compose.yaml" ps ;;
+    stop) docker compose -p agarisnap -f "$(realpath current)/compose.yaml" stop ;;
+    *) echo "usage: ./manage {status|stop|start|use RELEASE|rollback}" >&2; exit 2 ;;
+esac
