@@ -9,6 +9,7 @@ import Palette from './Palette.vue'
 import type { Reading, Reply } from './recognition'
 import { Corrections, type Feedback } from './corrections'
 import { enqueueFeedback, feedbackConsent } from './feedback'
+import { service } from './service'
 import { defaultRules, emptyHand, meldSize, sample, score, targetSize, type Hand, type Rules } from './scoring'
 import { isFive, label, normal, winds, type Tile as Code } from './tiles'
 
@@ -194,7 +195,7 @@ function jump() {
           <i v-for="i in Math.max(0,target-h.tiles.length)" :key="'space'+i"></i>
         </div>
         <div class="rack-hint" id="win">
-          <template v-if="picked === undefined">{{ h.win === null ? h.tiles.length ? '点手牌可修改、转为副露或指定和牌张' : '拍一排手牌，或点下方牌库录入' : '和牌张 · '+label(h.tiles[h.win]) }}</template>
+          <template v-if="picked === undefined">{{ h.win === null ? h.tiles.length ? '点手牌可修改、转为副露或指定和牌张' : service ? '拍一排手牌，或点下方牌库录入' : '点下方牌库录入手牌' : '和牌张 · '+label(h.tiles[h.win]) }}</template>
           <template v-else>第 {{ picked+1 }} 张 · {{ label(h.tiles[picked]) }} · {{ insert ? '选择要插入的牌' : '点牌库替换' }}</template>
         </div>
       </div>

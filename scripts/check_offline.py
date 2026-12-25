@@ -10,6 +10,7 @@ from base64 import b64decode
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
 
@@ -646,7 +647,7 @@ def check_landscape(browser, url):
         context.close()
 
 
-def check_feedback(page, upload):
+def check_feedback(page, upload, *, pages=False):
     dialog = page.get_by_role("dialog")
     status = page.locator(".feedback > small")
 
@@ -673,7 +674,7 @@ def check_feedback(page, upload):
                 click(page, "自摸")
         expect(page.locator(".points strong")).to_be_visible()
 
-    expect(status).to_have_text("识别后不留图")
+    expect(status).to_have_text("不额外提交纠错样本" if pages else "识别后不留图")
     review()
     click(page, "完成，下一手")
     enable(True)
@@ -741,16 +742,75 @@ def check_feedback(page, upload):
     click(dialog, "完成")
     enable(False)
     print("opt-in feedback, partial review, cancellation, offline retry and multiple winners OK")
+    if pages:
+        enable(True)
+        review()
+        page.context.set_offline(True)
+        click(page, "完成，下一手")
+        expect(status).to_have_text("等待联网")
+        click(page, "识别服务设置")
+        dialog.get_by_label("识别服务地址").fill("https://other.invalid")
+        page.once("dialog", lambda prompt: prompt.dismiss())
+        click(dialog, "保存设置")
+        expect(dialog).to_be_visible()
+        page.once("dialog", lambda prompt: prompt.accept())
+        click(dialog, "保存设置")
+        expect(status).to_have_text("不额外提交纠错样本")
+        enable(True)
+        page.context.set_offline(False)
+        click(page, "纠错收集 · 已开启")
+        expect(dialog).to_contain_text("待上传 0 手")
+        click(dialog, "完成")
+        assert page.evaluate("feedback.length === 3 && !window.wrongTarget")
+        enable(False)
+        click(page, "识别服务设置")
+        click(dialog, "移除服务")
+        page.reload()
+        expect(button(page, "设置拍照识别")).to_be_visible()
+        print("server switch confirmation, isolated feedback and removal OK")
 
 
-def check_capture(browser, url):
+def check_capture(browser, url, *, pages=False):
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
     )
     context.set_default_timeout(4000)
+    context.route("https://**", lambda route: route.abort())
     page = context.new_page()
     page.goto(url)
     click(page, "单手算分")
+    if pages:
+        expect(button(page, "拍照识别")).to_have_count(0)
+        expect(page.locator(".feedback")).to_have_count(0)
+        click(page, "设置拍照识别")
+        dialog = page.get_by_role("dialog")
+        field = dialog.get_by_label("识别服务地址")
+        field.fill("http://untrusted.invalid")
+        click(dialog, "保存设置")
+        expect(dialog.get_by_role("alert")).to_contain_text("HTTPS")
+        field.fill("https://test.invalid/game/api/")
+        dialog.get_by_label("使用该服务的登录状态").check()
+        expect(dialog.get_by_role("link")).to_have_attribute(
+            "href", "https://test.invalid/game/api/health"
+        )
+        page.route(
+            "https://test.invalid/game/api/health",
+            lambda route: route.fulfill(
+                json={"status": "ok", "recognition_ready": True},
+                headers={
+                    "Access-Control-Allow-Origin": url.split("/AgariSnap")[0],
+                    "Access-Control-Allow-Credentials": "true",
+                },
+            ),
+        )
+        click(dialog, "测试连接")
+        expect(dialog.get_by_role("status")).to_contain_text("已就绪")
+        assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+        click(dialog, "保存设置")
+        page.reload()
+        expect(page.locator(".service")).to_contain_text("https://test.invalid/game/api")
+    else:
+        expect(page.locator(".service")).to_have_count(0)
     img = b64decode(
         page.evaluate("""() => {
         const c=document.createElement('canvas');c.width=640;c.height=100
@@ -762,12 +822,24 @@ def check_capture(browser, url):
         page.get_by_label("相册照片").set_input_files(
             {"name": "test.jpg", "mimeType": "image/jpeg", "buffer": img}
         )
+        if pages:
+            expect(page.get_by_role("dialog")).to_contain_text("https://test.invalid/game/api")
         click(page, "上传裁图识别")
 
-    page.evaluate("""() => {
+    page.evaluate(
+        """pages => {
       const real=window.fetch
       window.mode='ok'; window.pending=[]; window.feedback=[]
       window.fetch=async (path,opts) => {
+        if (pages) {
+          const base='https://test.invalid/game'
+          if (!path.startsWith(base+'/api/') || opts.credentials!=='include'
+              || opts.redirect!=='manual' || opts.referrerPolicy!=='no-referrer') {
+            window.wrongTarget=true
+            throw new Error('wrong service or request options')
+          }
+          path=path.slice(base.length)
+        }
         if(path==='/api/feedback'){
           if(window.rejectFeedback) return new Response('',{status:503})
           const file=opts.body.get('image')
@@ -796,7 +868,9 @@ def check_capture(browser, url):
         }))
         return Response.json({request_id:id,model_version:'fixture',tiles})
       }
-    }""")
+    }""",
+        pages,
+    )
     click(page, "拍照识别")
     expect(page.get_by_role("alert")).to_contain_text("相机不可用")
     click(page, "荣和")
@@ -858,7 +932,7 @@ def check_capture(browser, url):
     print(
         "F001-A/B/C/D camera denial, expired auth, offline, stale response and payment correction OK"
     )
-    check_feedback(page, upload)
+    check_feedback(page, upload, pages=pages)
     context.close()
 
 
@@ -944,8 +1018,26 @@ def check(url, *, preview=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--production", action="store_true")
-    if parser.parse_args().production:
+    parser.add_argument("--pages", action="store_true")
+    args = parser.parse_args()
+    if args.production:
         check("http://127.0.0.1:8225/")
+        return
+    if args.pages:
+        dist = Path(__file__).resolve().parents[1] / "web" / "dist-pages"
+        with TemporaryDirectory() as root, sync_playwright() as pw:
+            (Path(root) / "AgariSnap").symlink_to(dist, target_is_directory=True)
+            handler = partial(Preview, directory=root)
+            with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+                Thread(target=server.serve_forever, daemon=True).start()
+                url = f"http://127.0.0.1:{server.server_port}/AgariSnap/"
+                try:
+                    browser = pw.chromium.launch()
+                    check_browser(browser, url, 390)
+                    check_capture(browser, url, pages=True)
+                    browser.close()
+                finally:
+                    server.shutdown()
         return
     dist = Path(__file__).resolve().parents[1] / "web" / "dist"
     handler = partial(Preview, directory=str(dist))

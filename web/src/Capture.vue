@@ -4,6 +4,8 @@ import type { Hand } from './scoring'
 import { recognize, type Box, type Reply } from './recognition'
 import { feedbackConsent } from './feedback'
 import FeedbackSettings from './FeedbackSettings.vue'
+import ServiceSettings from './ServiceSettings.vue'
+import { isPages, service } from './service'
 import { cameraAspect, requestLandscape, viewfinderRect } from './camera'
 import Modal from './Modal.vue'
 
@@ -55,6 +57,8 @@ function clear() {
 }
 defineExpose({ clear, cancel })
 watch(() => props.hand, cancel, { deep:true, flush:'sync' })
+// Never retry a previously selected photo against a different server.
+watch(() => service.value?.base, clear, { flush:'sync' })
 function onHide() {
   if (document.hidden && stage.value === 'camera') close()
 }
@@ -172,7 +176,8 @@ async function upload() {
   } catch (e) {
     if (key !== revision) return
     error.value = controller.signal.aborted ? '识别超时' :
-      e instanceof TypeError ? '无法连接识别服务，请检查网络' : (e as Error).message
+      e instanceof TypeError ? (isPages ? '无法连接，请检查网络、登录状态和服务端跨域设置' : '无法连接识别服务，请检查网络') :
+      (e as Error).message
   } finally {
     clearTimeout(timer)
     if (key === revision) { request = undefined; busy.value = false }
@@ -204,7 +209,7 @@ function submit() {
 
 <template>
   <div class="capture">
-    <div class="capture-actions">
+    <div v-if="service" class="capture-actions">
       <button class="primary" @click="openCamera">
         <svg viewBox="0 0 24 24" class="icon"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
         {{ preview ? '重新拍照' : '拍照识别' }}
@@ -216,7 +221,8 @@ function submit() {
     </div>
     <input type="file" hidden accept="image/*" ref="album" aria-label="相册照片" @change="load">
     <input type="file" hidden accept="image/*" capture="environment" ref="camera" aria-label="系统相机" @change="load">
-    <FeedbackSettings />
+    <ServiceSettings v-if="isPages" />
+    <FeedbackSettings v-if="service" />
     <div class="original" v-if="preview">
       <img :src="preview" alt="本次上传的牌面裁图">
       <div v-if="focus" class="frame" :style="style(focus)"></div>
@@ -226,7 +232,9 @@ function submit() {
       {{ error }}，也可以直接手输。
       <button v-if="blob" @click="upload">重试</button>
       <button @click="camera?.click()">系统相机</button>
-      <a v-if="error.includes('登录')" href="/api/health" target="_blank" rel="noopener">重新登录</a>
+      <a v-if="service && error.includes('登录') && (!isPages || service.useLogin)"
+        :href="service.base + '/health'" target="_blank" rel="noopener noreferrer">重新登录</a>
+      <span v-else-if="isPages && error.includes('登录')">如需登录，请在识别服务设置中启用。</span>
     </div>
     <button v-if="preview && !busy" class="link" @click="clear">移除照片</button>
     <Modal v-if="stage" :class="stage+'-dialog'" :title="stage === 'camera' ? '横向拍摄 · 对准一排手牌' : '框选手牌'" @close="close">
@@ -256,7 +264,8 @@ function submit() {
           <button @click="rotate">旋转</button><button @click="crop = [0,0,1,1]">全图</button>
           <button class="primary" @click="submit">上传裁图识别</button>
         </div>
-        <small>只上传框内画面，识别成功会替换手牌。{{ feedbackConsent ? '已开启纠错收集，完成核对后会保存有纠错记录的裁图。' : '服务端不保留图片。' }}</small>
+        <small v-if="isPages">框内画面将发送至 <b>{{ service?.base }}</b>，识别成功会替换手牌。{{ feedbackConsent ? '已开启纠错收集，完成核对后会另传符合条件的裁图和标注。' : '对方决定是否保留图片。' }}</small>
+        <small v-else>只上传框内画面，识别成功会替换手牌。{{ feedbackConsent ? '已开启纠错收集，完成核对后会保存有纠错记录的裁图。' : '服务端不保留图片。' }}</small>
         <p v-if="error" class="alert">{{ error }}</p>
       </template>
     </Modal>

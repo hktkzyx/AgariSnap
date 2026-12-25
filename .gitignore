@@ -29,6 +29,7 @@ id_ed25519
 *.tsbuildinfo
 node_modules/
 dist/
+dist-pages/
 coverage/
 .vite/
 .venv/

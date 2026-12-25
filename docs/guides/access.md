@@ -1,5 +1,21 @@
 # 部署、回退与后续公网接入
 
+## GitHub Pages 公开版
+
+仓库的 [Pages 工作流](../../.github/workflows/pages.yml) 在推送到 `main` 时自动执行。首次发布在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。需要重发时在 **Actions → GitHub Pages → Run workflow** 选择 `main`。只上传 `web/dist-pages`，不发布模型、后端、站点配置和任何登录凭据。默认站点路径为 `/AgariSnap/`，仓库改名时同步修改 [Vite 配置](../../web/vite.config.ts)。
+
+公开版无需 API 即可手动算分、记账和备份。点「设置拍照识别」，输入例如 `https://api.example.com` 或 `https://example.com/mahjong/api`，测试连接只会请求对应的 `/api/health`。点击「上传裁图识别」前核对目的地址。网站不会代管用户密码。需要服务方的登录 Cookie 时，勾选「使用该服务的登录状态」，通过「前往服务登录」在新标签页验证后返回测试。浏览器阻止第三方 Cookie 时，直接打开服务方的同源站点。使用「识别服务设置」可更换或移除服务，操作前先处理待传样本。
+
+### 允许跨域客户端
+
+只有希望接收其他站点请求的部署才需要设置。可信前端的来源只包含协议、主机和端口，同一 GitHub Pages 账号下的不同项目路径共享来源。请确认该来源下的其他页面也可信。保持整站访问控制，在服务器的 `~/agarisnap-prod/access.caddy` 末尾加入以下一行，将示例替换为实际来源后重新部署。
+
+```caddyfile
+import pages_client https://owner.github.io
+```
+
+该配置只为三个 API 设置跨域响应头，允许指定来源携带登录状态。识别和反馈仍需通过原来的身份验证。其他网关需允许 `GET /api/health`、`POST /api/recognize` 和 `POST /api/feedback`，并为纠错请求处理带 `X-AgariSnap-Feedback` 的 OPTIONS 预检。若使用 Cloudflare Access，可在[应用的 CORS 设置](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/cors/)中让边缘响应预检，指定同一来源、POST、上述请求头和允许凭据。测试连接成功后还应单独验证纠错补传。
+
 ## 本机状态
 
 生产目录为 `~/agarisnap-prod`，Docker Compose 项目为 `agarisnap`。Caddy 只发布 `127.0.0.1:8225:80`，提供 PWA 静态资源及同源 API。FastAPI 仅连接内部容器网络。两个容器采用 `unless-stopped`，Docker 启动后可恢复运行。部署脚本不会修改隧道、域名、Access 或主机防火墙。
@@ -45,6 +61,8 @@ cd ~/agarisnap-prod
 应用在浏览器本地写入，一次 IndexedDB 事务提交本次变更和当前牌局编号。启动和恢复网络时检查更新，Service Worker 等旧页面全部关闭后才切换。看到「新版本已就绪」时先完成当前手牌，再关闭同源所有标签页和已安装应用后重开。
 
 ## 纠错样本管理
+
+两个版本均由当前识别服务接收纠错。公开版更换或移除地址时，会提示确认关闭收集并清空旧队列。新服务需单独开启。只修改同一地址的登录选项可保留待传样本。已上传的样本请联系原服务管理员处理。
 
 收集开关按浏览器和站点保存，默认关闭。拍照或选图前在手牌区打开「纠错收集」，勾选「自动收集纠错样本」。只框选手牌，框内背景也将随样本保存。识别照常在线处理。完成核对时如已断网，浏览器在独立的 IndexedDB 中最多暂存 20 手，应用重新打开或联网时自动补传。队列满或本机空间不足时跳过新样本，仍可正常入账。关闭收集会清空本机待传队列，已发送的样本仍由管理员管理。账本的导出、恢复和撤销与样本库相互独立。
 

@@ -53,6 +53,7 @@ curl -fsS http://127.0.0.1:5173/api/health
 | --- | --- |
 | `make check` | Markdown 链接、Ruff、API 测试、Vitest、类型检查和生产构建 |
 | `make smoke` | 临时回环端口，320、390、1200 像素，断网冷启动、完整模拟半庄、导入和支付、模拟相机、F001 分歧与错误恢复 |
+| `make smoke-pages` | 构建公开版，在 /AgariSnap/ 验证离线重开、服务地址、登录选项、补传和更换服务 |
 | `make deploy` | 构建校验并部署到当前用户目录，首次部署先按[部署说明](access.md)指定模型 |
 | `make verify` | 对本机 8225 重跑浏览器测试，并用另一个回环端口临时启用 Caddy 登录挑战。使用独立测试浏览器和临时身份 |
 | `make gitflow` | 新克隆后设置项目分支配置，见[贡献指南](../../CONTRIBUTING.md) |

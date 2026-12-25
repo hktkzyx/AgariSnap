@@ -8,6 +8,32 @@
 	}
 }
 
+# Optional. Import with a single trusted HTTPS origin in the local access.caddy.
+# Access still protects the site. Only acknowledge the browser's preflight here.
+(pages_client) {
+	@pages_api {
+		path /api/health /api/recognize /api/feedback
+		header Origin {args[0]}
+	}
+	header @pages_api {
+		Access-Control-Allow-Origin {args[0]}
+		Access-Control-Allow-Credentials true
+		Access-Control-Allow-Methods "GET, POST"
+		Access-Control-Allow-Headers X-AgariSnap-Feedback
+		+Vary Origin
+	}
+	@pages_preflight {
+		method OPTIONS
+		path /api/feedback
+		header Origin {args[0]}
+		header Access-Control-Request-Method POST
+	}
+	handle @pages_preflight {
+		header Cache-Control no-store
+		respond 204
+	}
+}
+
 :80 {
 	import /etc/caddy/access.caddy
 	header {

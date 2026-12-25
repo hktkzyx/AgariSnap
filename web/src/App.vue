@@ -11,6 +11,7 @@ import { current, load, loadError, ready } from './library'
 import { logFor } from './storage'
 
 const tabs = { table:'本桌', history:'历史', people:'牌友', stats:'战绩' }
+const logo = import.meta.env.BASE_URL + 'mark.svg'
 type Tab = keyof typeof tabs
 const initial = location.hash.slice(1)
 const tab = ref<Tab>(Object.hasOwn(tabs,initial) ? initial as Tab : 'table')
@@ -94,7 +95,7 @@ onMounted(() => {
         <h2>单手算分</h2>
       </template>
       <template v-else>
-        <img src="/mark.svg" alt="" width="43" height="43">
+        <img :src="logo" alt="" width="43" height="43">
         <h1>一拍即和<small>AgariSnap</small></h1>
         <button class="quick" @click="openTrial">
           <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><circle cx="12" cy="12" r="3.5"/><path d="M12 12h.1"/></svg>

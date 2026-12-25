@@ -1,4 +1,5 @@
 import { isTile, type Face } from './tiles'
+import { service, serviceCredentials, type Service } from './service'
 
 export type Box = [number,number,number,number]
 export interface Reading {
@@ -29,19 +30,38 @@ const errors: Record<number,string> = {
   413: '图片太大，请缩小裁剪范围', 415: '仅支持 JPEG 裁图', 422: '图片无法解码，请重拍',
   429: '识别繁忙，请稍后重试', 503: '识别暂不可用，请稍后重试',
 }
+async function request(target: Service, endpoint: 'health' | 'recognize', signal: AbortSignal, body?: FormData) {
+  const response = await fetch(target.base + '/' + endpoint, {
+    method: body ? 'POST' : 'GET', body, signal, cache: 'no-store', redirect: 'manual',
+    credentials: serviceCredentials(target), referrerPolicy: 'no-referrer',
+  })
+  if (response.status in errors) throw new Error(errors[response.status])
+  if (response.type === 'opaqueredirect' || response.redirected || [401,403].includes(response.status)
+    || response.headers.get('Content-Type')?.includes('text/html')) {
+    throw new Error('登录已过期或未获授权，请前往服务登录')
+  }
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) {
+    throw new Error('识别服务不可用，请核对服务地址')
+  }
+  return response.json()
+}
+
+export async function checkService(target: Service, signal: AbortSignal) {
+  const data = await request(target,'health',signal)
+  if (data?.status !== 'ok' || typeof data.recognition_ready !== 'boolean') {
+    throw new Error('响应与 AgariSnap 不兼容，请核对服务地址')
+  }
+  if (!data.recognition_ready) throw new Error('连接成功，识别模型尚未就绪')
+}
+
 export async function recognize(image: Blob, signal: AbortSignal) {
+  const target = service.value
+  if (!target) throw new Error('请先设置识别服务')
   const id = crypto.randomUUID()
   const body = new FormData()
   body.append('request_id',id)
   body.append('image',image,'tiles.jpg')
-  const response = await fetch('/api/recognize', { method: 'POST', body, signal, cache: 'no-store', redirect: 'manual' })
-  if (response.status in errors) throw new Error(errors[response.status])
-  if (response.type === 'opaqueredirect' || response.redirected || [401,403].includes(response.status)
-    || !response.headers.get('Content-Type')?.includes('application/json')) {
-    throw new Error('登录已过期，请在新标签页重新登录')
-  }
-  if (!response.ok) throw new Error('识别服务不可用')
-  const data: Reply = await response.json()
+  const data: Reply = await request(target, 'recognize', signal, body)
   if (!validate(data,id)) throw new Error('识别响应无效，请重试')
   if (!data.tiles.length) throw new Error('未找到手牌，请靠近牌面重新拍摄')
   return data

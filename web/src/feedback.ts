@@ -1,10 +1,21 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import type { Feedback } from './corrections'
+import { isPages, service, serviceCredentials } from './service'
 
-const key = 'agarisnap.feedback.v1'
+const suffix = isPages ? ':' + import.meta.env.BASE_URL : ''
+const key = 'agarisnap.feedback.v1' + suffix
 const maxPending = 20
+// Include the destination in every Pages consent token, including queued drafts.
+// Keep the original keys and token format for existing same-origin installations.
+function prefix() {
+  return isPages ? service.value?.base + '\n' : ''
+}
 function preference() {
-  try { return localStorage.getItem(key) ?? '' }
+  if (!service.value) return ''
+  try {
+    const token = localStorage.getItem(key) ?? ''
+    return token.startsWith(prefix()) ? token : ''
+  }
   catch { return '' }
 }
 
@@ -19,7 +30,7 @@ let retry: number | undefined
 // A separate database keeps images out of the table history, backups and migrations.
 function outbox<T>(run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve,reject) => {
-    const open = indexedDB.open('agarisnap-feedback',1)
+    const open = indexedDB.open('agarisnap-feedback' + suffix,1)
     open.onupgradeneeded = () => open.result.createObjectStore('pending')
     open.onerror = () => reject(open.error)
     open.onsuccess = () => {
@@ -63,14 +74,17 @@ export async function enqueueFeedback(item?: Feedback) {
 }
 
 async function send(item: Feedback) {
+  const target = service.value
+  if (!target || !current(item.consent)) throw new Error()
   const body = new FormData()
   body.append('sample',JSON.stringify(item.sample))
   body.append('image',item.image,'tiles.jpg')
   upload = new AbortController()
   const timer = window.setTimeout(() => upload?.abort(),10000)
   try {
-    const r = await fetch('/api/feedback',{
+    const r = await fetch(target.base + '/feedback',{
       method:'POST', body, headers:{ 'X-AgariSnap-Feedback':'1' },
+      credentials:serviceCredentials(target), referrerPolicy:'no-referrer',
       signal:upload.signal, redirect:'manual', cache:'no-store',
     })
     if ([413,415,422].includes(r.status)) return '样本格式无效，已跳过'
@@ -135,15 +149,18 @@ function syncPreference() {
 
 export function setFeedback(enabled: boolean) {
   try {
-    if (enabled) localStorage.setItem(key,crypto.randomUUID())
+    if (enabled && service.value) localStorage.setItem(key,prefix() + crypto.randomUUID())
     else localStorage.removeItem(key)
     syncPreference()
+    return true
   } catch {
     feedbackStatus.value = '设置未保存，请检查浏览器存储权限'
+    return false
   }
 }
 
 export function startFeedback() {
+  watch(service, syncPreference, { flush:'sync' })
   window.addEventListener('storage', e => {
     if (e.key === key || e.key === null) syncPreference()
   })

@@ -33,6 +33,27 @@ def fetch(url, credential=None, post=False, host=None):
         return error.code, b""
 
 
+def check_pages_client(base, identity):
+    origin = "https://test-client.example"
+    headers = {"Authorization": identity, "Origin": origin}
+    with urlopen(Request(base + "/api/health", headers=headers), timeout=5) as r:
+        assert r.headers.get("Access-Control-Allow-Origin") == origin
+        assert r.headers.get("Access-Control-Allow-Credentials") == "true"
+    with urlopen(Request(base + "/", headers=headers), timeout=5) as r:
+        assert "Access-Control-Allow-Origin" not in r.headers
+    preflight = Request(base + "/api/feedback", headers=headers, method="OPTIONS")
+    preflight.add_header("Access-Control-Request-Method", "POST")
+    preflight.add_header("Access-Control-Request-Headers", "X-AgariSnap-Feedback")
+    with urlopen(preflight, timeout=5) as r:
+        assert r.status == 204
+        assert r.headers.get("Access-Control-Allow-Origin") == origin
+        assert r.headers.get("Access-Control-Allow-Headers") == "X-AgariSnap-Feedback"
+    headers["Origin"] = origin + ".invalid"
+    with urlopen(Request(base + "/api/health", headers=headers), timeout=5) as r:
+        assert "Access-Control-Allow-Origin" not in r.headers
+    print("Optional Pages client: exact origin, API only, feedback preflight OK")
+
+
 def main():
     compose = (Path.home() / "agarisnap-prod/current/compose.yaml").resolve()
     # Simulate the Host forwarded by the tunnel, without sending credentials or photos.
@@ -56,7 +77,11 @@ def main():
         identity = base64.b64encode(("test:" + secret).encode()).decode()
         args = ["compose", "-p", "agarisnap", "-f", str(compose), "run", "--rm", "--no-deps"]
         hashed = docker(*args, "-T", "web", "caddy", "hash-password", stdin=secret + "\n")
-        path.write_text("basic_auth {\n  test " + hashed + "\n}\n")
+        path.write_text(
+            "basic_auth {\n  test "
+            + hashed
+            + "\n}\nimport pages_client https://test-client.example\n"
+        )
         container = docker(
             *args,
             "-d",
@@ -84,6 +109,7 @@ def main():
             status, payload = fetch(base + "/api/health", identity)
             assert status == 200 and json.loads(payload)["recognition_ready"]
             assert fetch(base + "/api/recognize", identity, True)[0] == 415
+            check_pages_client(base, identity)
             assert fetch(base + "/api/feedback", identity, True)[0] == 403
             assert fetch(base + "/api/recognize", post=True)[0] == 401
             print("Temporary Caddy challenge: login, denial and missing credentials OK")
