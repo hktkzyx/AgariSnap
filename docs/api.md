@@ -49,3 +49,36 @@
 | 401 / 403 / Access 登录跳转或非 JSON | 提示重新登录，保留局况，不将登录页缓存为结果 |
 
 [API 测试](../api/tests/test_recognize.py)覆盖请求格式、边界、限流和超时。[前端契约测试](../web/src/recognition.test.ts)与[浏览器测试](../scripts/check_offline.py)覆盖晚到响应和错误恢复。
+
+## POST /api/feedback
+
+仅在用户主动启用后，前端才会提交新识别的核对记录。单手在「完成，下一手」时收集，牌局在写账成功后按赢家分别收集。手输、试用示例、清空、重拍前的旧结果、移除照片或取消入账均不会提交。没有有效修改或明确确认的样本会跳过。
+
+客户端使用同源 `multipart/form-data` 和请求头 `X-AgariSnap-Feedback: 1`，提交最初识别使用的 JPEG 裁图 `image` 和 JSON 字符串 `sample`。文件和总请求大小限制沿用识别接口，尺寸最大 2400 × 1600，标注最多 15 KiB。示例如下。
+
+```json
+{
+  "schema_version": 1,
+  "request_id": "capture-008",
+  "model_version": "example",
+  "tiles": [{
+    "box": [0.61, 0.17, 0.68, 0.79],
+    "candidates": [{"tile":"8p","score":0.62},{"tile":"7p","score":0.58}],
+    "flags": ["disagreement"]
+  }],
+  "edits": [{"kind":"replace","index":0,"tile":"7p"}]
+}
+```
+
+`tiles` 保留识别响应原始顺序及标记，最多 40 个框。`edits` 只包含最终修改或明确核对的结果。以下编号均从 0 开始，针对原始检测框。未出现的框没有经过人工确认。
+
+| kind | 含义 |
+| --- | --- |
+| `replace` | 将该框的首选改为 `tile`，赤五保留独立牌码 |
+| `confirm` | 主动选回该框带问号的首选牌 |
+| `remove` | 删除该框对应的牌，疑似多检，不附牌码 |
+| `insert` | 手补牌，疑似漏检。`index` 是右侧下一个仍在手中的原框号，末尾用原检测总数。需要人工定位 |
+
+补和牌张、指定和牌张、转为副露及放回的牌不记为增删。接口不接收姓名、完整牌局、支付等额外字段。服务端校验后重新编码裁图，与标注一并写入 SQLite。按请求 ID 和内容分别去重。结果为 HTTP 200 和 `{"status":"saved"}` 或 `{"status":"duplicate"}`。本接口不提供读取功能，见[样本管理](guides/access.md#纠错样本管理)。
+
+缺少反馈请求头返回 403。文件或标注不合格返回 413、415 或 422，客户端跳过该条。每分钟 30 次独立限流，繁忙返回 429。未配置 `AGARISNAP_FEEDBACK_DB` 或存储不可用返回 503，空间用尽返回 507。网络、登录或存储故障保留本机队列，重试沿用原 ID。请求头只用于限制普通跨站表单，公网访问仍需站点认证。[测试](../api/tests/test_feedback.py)覆盖校验、去重、导出和删除。

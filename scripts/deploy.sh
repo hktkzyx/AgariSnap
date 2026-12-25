@@ -11,7 +11,7 @@ mkdir -p "$base/releases"
 mkdir "$target"
 mkdir "$target/api" "$target/models"
 cp -R web/dist "$target/"
-cp api/main.py api/detector.py deploy/Dockerfile "$target/api/"
+cp api/main.py api/detector.py api/feedback.py deploy/Dockerfile "$target/api/"
 uv export --directory api --locked --no-dev --no-emit-project --no-header > "$target/api/requirements.txt"
 cp deploy/compose.yaml deploy/Caddyfile "$target/"
 # Keep the host allowlist local to this installation and snapshot it with each release.

@@ -10,8 +10,10 @@ services:
     environment:
       AGARISNAP_MODEL: /models/mahjong.onnx
       AGARISNAP_REVIEW: /models/review.onnx
+      AGARISNAP_FEEDBACK_DB: /feedback/samples.sqlite3
     volumes:
       - ./models:/models:ro
+      - feedback:/feedback
     networks: [internal]
     healthcheck:
       test: ["CMD", "python", "-c", "import json,urllib.request as r; assert json.load(r.urlopen('http://127.0.0.1:8000/api/health',timeout=3))['recognition_ready']"]
@@ -37,3 +39,5 @@ services:
 networks:
   internal:
     internal: true
+volumes:
+  feedback:

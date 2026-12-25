@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一拍即和 · 单手算分与牌局管理原型</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#173b33;--green:#126450;--gold:#ffdc95;--line:#e2e7dd;--muted:#63776e;--rust:#a5462e}
+body{margin:0;background:#f5f5ed;color:var(--ink);font:15px/1.55 system-ui,"Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:458px;margin:auto;padding:18px 16px 26px}
+h1,h2,h3,p{margin:0}h1{font-size:20px;letter-spacing:.05em;line-height:1.25}h2{font-size:22px}h3{font-size:16px}
+p,small,footer{font-size:13px;color:var(--muted)}small{display:block}
+header,nav,.row,.flex,.tools{display:flex;align-items:center;gap:10px}
+header{position:sticky;top:0;z-index:1;background:#f5f5ed;gap:8px;margin-top:-9px;padding:9px 0 13px}
+header small{font-size:11px;letter-spacing:.1em}
+header button{display:flex;align-items:center;justify-content:center;gap:5px;color:var(--green);font-size:14px}
+header .quick{margin-left:auto;border-color:#bed4c6;padding:7px 10px;white-space:nowrap}
+header .guide{width:42px;padding:0;border-radius:50%}
+.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.row{justify-content:space-between}
+button,select,input{font:inherit;color:inherit;min-width:0;min-height:44px;border:1px solid #d3ddd3;background:#fffef9;border-radius:12px;padding:9px 13px}
+button,summary,select{cursor:pointer;touch-action:manipulation}
+button{font-weight:600}button:active{transform:translateY(1px)}
+:focus-visible{outline:3px solid #ce8543;outline-offset:2px}
+button:hover{filter:brightness(.97)}
+button.link{font-size:14px;padding:4px 0;border:0;background:none;min-height:36px;color:var(--green)}
+button.primary{background:var(--green);color:white;border-color:var(--green)}
+nav{border-radius:14px;background:#e6eae0;gap:2px;padding:4px;margin-bottom:19px}
+nav button{position:relative;border:0;flex:1;background:none;color:#546b61;min-height:44px;padding:4px 0;white-space:nowrap}
+nav button[aria-current]{background:#fffef9;border-radius:10px;box-shadow:0 2px 4px #103b3010;color:var(--green)}
+nav button.live::after{content:"";position:absolute;top:7px;right:8%;width:6px;height:6px;border-radius:50%;background:#268058}
+section{background:#fffef9;border:1px solid var(--line);border-radius:19px;margin:10px 0 17px;overflow:hidden}
+.hero{color:white;background:repeating-radial-gradient(circle at 113% -65px,transparent 0 14px,#fff4be13 14px 15px),linear-gradient(105deg,#104337,#176451);padding:18px 18px 16px}
+.hero p,.hero small{color:#d4e7df}.hero p{margin-top:3px}
+.badge{font-size:12px;font-weight:500;padding:4px 9px;background:#e2f1e5;color:#276456;border-radius:9px;white-space:nowrap}
+.hero .badge{background:#ffffff20;color:var(--gold)}
+.ranking,.item{display:grid;grid-template-columns:22px minmax(0,1fr) 74px 85px;align-items:center;gap:5px;padding:13px 17px;text-align:left}
+.ranking+.ranking,.item+.item,.log+.log,.cut{border-top:1px solid var(--line)}
+.ranking b,.item b,.ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+div.item{grid-template-columns:auto minmax(0,1fr) auto auto}
+.ranking span,.ranking strong,.item strong{text-align:right}
+.ranking span{color:#50695f;font-size:14px}
+.ranking i,.item i{font:600 14px system-ui;color:var(--muted)}
+.ranking.first{background:#fffaec}.first i{color:#a36b21}
+.positive{color:var(--green)}.negative{color:var(--rust)}
+.pad{padding:15px 17px}.tools>*{flex:1}.tools button{font-size:14px;padding:10px 4px}
+.tools .primary{flex:1.35}
+summary{font-weight:650;color:var(--green)}
+.log{padding:11px 0;font-size:14px;overflow-wrap:anywhere}.log p{margin:3px 0 0}
+.moves{display:flex;flex-wrap:wrap;gap:1px 13px}
+.arrow{color:#7c9187;font-size:22px;line-height:1}
+.item{grid-template-columns:auto minmax(0,1fr) auto 12px;width:100%;background:transparent;border:0;border-radius:0;gap:11px;padding:15px 16px}
+.item strong{font-size:17px}.item small{font-size:12px;font-weight:400}
+.avatar{display:grid;place-items:center;background:#e8f1e9;color:var(--green);border-radius:13px;width:38px;height:38px}
+.card{display:block;width:100%;text-align:left;background:#fffef9;border:1px solid var(--line);border-radius:16px;margin:10px 0 12px;padding:15px 16px}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;text-align:center;margin-top:13px}
+.four>*+*{border-left:1px solid var(--line)}.four span{display:block}
+.four b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.select{display:flex;gap:6px;margin:9px 0 15px}
+.select button{font-size:13px;flex:1;padding:6px 2px;min-height:35px;border-radius:10px;background:transparent}
+.select button[aria-pressed=true]{color:var(--green);background:#e3eee6;border-color:#a7c7b5}
+.values{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:7px;margin-top:16px}
+.values strong{display:block;font-size:23px}.values div:first-child strong{color:var(--gold)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+.metric{text-align:left;border:0;border-radius:0;display:block;padding:14px 16px}
+.metric strong{display:block;font-size:23px}.metric small{font-size:12px;font-weight:400}
+.bar{height:5px;background:#e6ebe4;border-radius:5px;overflow:hidden;margin:6px 0}
+.bar div{height:100%;background:#38806a;border-radius:5px}
+.rack{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;border-radius:12px;background:#124e40;padding:25px 9px 14px;margin:13px 0}
+.rack svg{display:block;width:100%;background:#fffef5;border-radius:10%;box-shadow:0 2px 0 #bfbca8}
+.rack .won{outline:2px solid var(--gold);transform:translateY(-6px)}
+.example .select{margin:0;width:72%}
+.example .select button{font-size:14px;min-height:42px}
+.example .row+.row{margin-top:10px}
+.preview{margin:7px 0 13px}
+.preview strong{font-size:38px;line-height:1.4;letter-spacing:-.04em}
+.preview b{margin-left:12px;color:var(--gold)}
+.preview span{display:inline-block;background:#ffffff18;font-size:13px;padding:3px 8px;margin:5px 6px 0 0;border-radius:7px}
+.hero .four{padding-top:14px;border-top:1px solid #ffffff40}
+.hero .four>*+*{border:0}
+footer{text-align:center;font-size:12px;margin-top:22px;line-height:1.9}
+form label{margin:12px 0}select,input{flex:1;max-width:84%}
+dialog{border:1px solid var(--line);border-radius:21px;width:min(92%,390px);background:#fffef9;color:inherit;padding:20px;max-height:86dvh}
+dialog::backdrop{background:#072e2666}dialog p{margin:8px 0 16px}
+body:has(dialog[open]){overflow:hidden}
+#trial{position:fixed;inset:0;width:min(100%,458px);max-width:none;height:100%;max-height:none;min-height:0;margin:0 auto;border:0;border-radius:0;background:#f5f5ed;padding:0 16px 24px}
+#trial .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:12px 0 5px;position:sticky;top:0;z-index:1;background:#f5f5ed}
+#trial .top button{justify-self:start;min-height:44px;padding-right:12px;font-size:15px}
+#trial .top h2{font-size:18px}
+#trial p{margin:0}
+#trial .note{text-align:center}
+#trial .hero{border-radius:18px;margin:12px 0 16px}
+.guide-list{padding-left:1.3em;line-height:2}
+[role=alert]{color:var(--rust)}
+@media(max-width:355px){main{padding:13px 10px}.ranking{padding:12px;grid-template-columns:18px minmax(0,1fr) 61px 77px}.ranking strong,.ranking span{font-size:13px}.metric{padding:12px}.values strong{font-size:19px}.item{gap:7px}}
+</style>
+<main>
+  <header>
+    <svg viewBox="0 0 100 100" width="42" height="42" aria-hidden="true">
+      <rect width="100" height="100" rx="24" fill="#124b40"/>
+      <path d="M15 34V19h14m42 0h14v15M15 66v15h14m42 0h14V66" fill="none" stroke="#f5d58c" stroke-width="5" stroke-linecap="round"/>
+      <rect x="29" y="20" width="42" height="60" rx="7" fill="#fffae9"/>
+      <circle cx="50" cy="50" r="13" fill="#c74d37"/><circle cx="50" cy="50" r="6" fill="#fffae9"/>
+    </svg>
+    <div><h1>一拍即和</h1><small>AgariSnap</small></div>
+    <button class="quick" aria-haspopup="dialog" onclick="openTrial()">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><circle cx="12" cy="12" r="3.5"/><path d="M12 12h.1"/></svg>
+      单手算分
+    </button>
+    <button class="guide" aria-label="日麻速查" aria-haspopup="dialog" onclick="guide()">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5.4 9l3.1.4m-3.1 3 3.1.4m7-3.4 3.1-.4m-3.1 3.8 3.1-.4"/></svg>
+    </button>
+  </header>
+  <nav aria-label="主导航"></nav>
+  <div id="view"></div>
+  <footer>交互草案 · 仅含示例数据，刷新后复原<br>不会读取或修改已有账本</footer>
+  <dialog aria-labelledby="title"></dialog>
+  <dialog id="trial" aria-labelledby="trial-title">
+    <div class="top">
+      <button class="link" onclick="leaveTrial()" autofocus>‹ 返回</button>
+      <h2 id="trial-title">单手算分</h2>
+    </div>
+    <section class="pad example">
+      <div class="row"><h3>我的手牌</h3><small>示例 · 14 / 14</small></div>
+      <div class="rack" aria-label="示例手牌 234万 45688筒 345678索"></div>
+      <div class="row"><b>和牌张</b><div class="select" id="winning">
+        <button onclick="preview(0,method)">二万</button><button onclick="preview(1,method)">三万</button>
+      </div></div>
+      <div class="row"><b>方式</b><div class="select" id="method">
+        <button onclick="preview(winning,0)">荣和</button><button onclick="preview(winning,1)">自摸</button>
+      </div></div>
+    </section>
+    <div id="payment" class="hero" aria-live="polite"></div>
+    <p class="note">仅供试算，不计入本桌和战绩。返回后清空。</p>
+  </dialog>
+</main>
+<script>
+// 仅在内存中展示示例。金额按百点记，座位从 0 开始。
+// 每局依次是赢家、放铳者、立直座位、四家净收付、荒牌听牌座位。空赢家为荒牌，空放铳者为自摸。
+const samples = [
+  [
+    [1,0,[1],[-39,39,0,0]], [2,null,[0,2],[-20,-20,50,-10]],
+    [0,3,[0],[52,0,0,-52]], [null,null,[],[15,15,-15,-15],[0,1]],
+    [3,1,[1,3],[0,-93,0,93]], [0,null,[0],[80,-40,-20,-20]],
+    [1,0,[],[-20,20,0,0]], [2,null,[2],[-13,-13,52,-26]],
+  ], [
+    [3,null,[3],[-20,-10,-10,40]], [0,2,[0],[80,0,-80,0]],
+    [1,3,[1],[0,26,0,-26]], [2,null,[2],[-20,-20,80,-40]],
+    [1,3,[3],[0,87,0,-87]], [null,null,[],[10,-30,10,10],[0,2,3]],
+    [3,0,[1,3],[-42,-10,0,52]], [1,null,[],[-5,20,-5,-10]],
+  ], [
+    [2,3,[2],[0,0,39,-39]], [0,null,[0],[80,-40,-20,-20]],
+    [1,0,[1],[-26,26,0,0]], [1,2,[1,2],[0,62,-62,0]],
+    [3,null,[3],[-20,-10,-10,40]], [2,1,[0,2],[-10,-80,90,0]],
+    [null,null,[],[-10,30,-10,-10],[1]], [0,3,[0],[80,0,0,-80]],
+  ],
+]
+const players = ['阿岚','小林','大川','小满','老周'].map(name => ({name, enabled:true}))
+const games = []
+function start(ids, time, days=0, hands=null) {
+  games.push({ ids, names:ids.map(i=>players[i].name), days, time, hands,
+    no:games.filter(g=>g.days===days).length+1, id:games.length })
+}
+start([2,4,3,0], '19:30', 35, samples[1])
+start([3,4,2,0], '20:15', 7, samples[2])
+start([0,1,2,3], '18:45', 0, samples[0])
+start([1,0,3,2], '19:40', 0, samples[1])
+start([0,2,1,4], '20:35', 0, samples[2])
+const view = document.querySelector('#view'), dialog = document.querySelector('dialog')
+const tabs = {table:'本桌', history:'历史', people:'牌友', stats:'战绩'}
+const periods = ['今天','近 30 天','全部']
+let current = games.length-1, period = 0, filter = 0
+const signed = n => (n>0 ? '+' : '') + (n/10).toFixed(1)
+const color = n => n<0 ? 'negative' : 'positive'
+const day = g => g.days ? g.days+' 天前' : '今天'
+const label = g => day(g)+' · 第 '+g.no+' 场'
+const chevron = '<span class="arrow">›</span>'
+const format = n => (100*n).toLocaleString('en-US')
+function results(g) {
+  // 示例统一为天凤计分，起庄座位 0。使用事先给定的每局净收付。
+  return g.ids.map((id,i)=>({id,name:g.names[i],points:g.hands.reduce((p,h)=>p+h[3][i],250)}))
+    .sort((a,b)=>b.points-a.points)
+    .map((row,i)=>({...row,rank:i+1,pt:row.points-300+[400,100,-100,-200][i]}))
+}
+function summary(id) {
+  const entries = games.filter(g=>g.hands && g.ids.includes(id) && g.days<[1,30,Infinity][period])
+  const rows = entries.map(g=>results(g).find(r=>r.id===id))
+  const hands = entries.flatMap(g=>g.hands.map(([w,l,r,,t],j)=>{
+    const i=g.ids.indexOf(id)
+    return {g,j,win:w===i,deal:l===i,riichi:r.includes(i),tsumo:w===i&&l===null,draw:w===null,ready:t?.includes(i)}
+  }))
+  const rank = rows.reduce((n,r)=>n+r.rank,0)
+  return {id, count:rows.length, pt:rows.reduce((n,r)=>n+r.pt,0), rows, hands,
+    mean:rows.length ? (rank/rows.length).toFixed(2) : '—'}
+}
+function line(g,j) {
+  const [w,l,r,d,t] = g.hands[j], name = i=>g.names[i]
+  const result = t ? '荒牌 · '+t.map(name).join('、')+'听牌' :
+    name(w)+(l===null?' 自摸':' 荣和 · '+name(l)+'放铳')
+  const round = (j<4?'东':'南')+'一二三四'[j%4]+'局'
+  const moves = d.map((n,i)=>n?'<span>'+name(i)+(n>0?' +':' ')+format(n)+'</span>':'').join('')
+  return `<div class="log"><b>${round}　${result}</b>
+    ${r.length?'<p>'+r.map(name).join('、')+'立直</p>':''}<p class="moves">${moves}</p></div>`
+}
+function render(screen,html) {
+  document.querySelector('nav').innerHTML=Object.entries(tabs).map(([key,name])=>{
+    const live=key==='table' && !games[current].hands
+    return `<button ${screen===key?'aria-current="page"':''} ${live?'class="live" title="记分中"':''}
+      onclick="go('${key}')">${name}</button>`
+  }).join('')
+  view.innerHTML=html
+  window.scrollTo(0,0)
+}
+function go(key) {
+  const screens={table:()=>table(games[current]), history:historyList, people, stats:standings}
+  screens[key]()
+}
+function table(g,detail=false) {
+  const back=detail?'<button class="link" onclick="historyList()">‹ 返回历史</button>':''
+  const finished=!!g.hands
+  const rows=finished ? results(g) : g.ids.map((id,i)=>({id,name:g.names[i],points:250,rank:'东南西北'[i]}))
+  const status=finished?'✓ 已存入历史':g.id===current?'进行中':'暂停中'
+  const actions=detail ? (finished?'':`<button class="primary" onclick="current=${g.id};go('table')">继续本场</button>`)
+    : finished ? `<div class="tools"><button class="primary" onclick="again()">原班再来一场</button>
+      <button onclick="seats()">换人或调座</button></div>` :
+      `<div class="tools"><button class="primary" onclick="settle()">模拟打完本场</button>
+      <button onclick="seats()">暂停并新开</button></div>`
+  render(detail?'history':'table',back+`
+    <section>
+      <div class="hero">
+        <div class="row"><h2>${finished?'终局结算':'东一局'}</h2><span class="badge">${status}</span></div>
+        <p>${label(g)}　${g.time}　半庄 · 天凤</p>
+      </div>
+      ${rows.map((r,i)=>`<div class="ranking ${i===0&&finished?'first':''}">
+        <i>${r.rank}</i><b>${r.name}</b><span>${format(r.points)}</span>
+        ${finished?`<strong class="${color(r.pt)}">${signed(r.pt)} PT</strong>`:'<small>'+(i?'':'起庄')+'</small>'}
+      </div>`).join('')}
+      ${actions?'<div class="pad cut">'+actions+'</div>':''}
+    </section>
+    ${detail?'':`<div class="row"><h3>今天已结算 ${games.filter(g=>!g.days&&g.hands).length} 场</h3>
+      <button class="link" onclick="period=0;go('stats')">查看今日合计　›</button></div>`}
+    ${finished?`<section class="pad"><details><summary>逐局明细 · ${g.hands.length} 局</summary>
+      ${g.hands.map((_,j)=>line(g,j)).join('')}</details></section>`:
+      '<p>新场从 25,000 点开始。点「模拟打完本场」填入八局示例。</p>'}
+  `)
+}
+function historyList() {
+  const list=games.slice().reverse().filter(g=>filter===0 || (filter===1 ? !!g.hands : !g.hands))
+  render('history',`<h2>牌局历史</h2>
+    <div class="select">${['全部','已结算','未结算'].map((s,i)=>
+      `<button aria-pressed="${filter===i}" onclick="filter=${i};historyList()">${s}</button>`).join('')}</div>
+    ${list.map((g,i)=>`
+      ${list[i-1]?.days===g.days?'':`<div class="row"><h3>${day(g)}</h3>
+        ${g.days?'':'<button class="link" onclick="period=0;standings()">今日合计　›</button>'}</div>`}
+      <button class="card" onclick="table(games[${g.id}],true)">
+        <div class="row"><b>第 ${g.no} 场　${g.time}</b><small>半庄 · 天凤　${g.hands?'已结算':g.id===current?'进行中':'暂停中'}　›</small></div>
+        <div class="four">${(g.hands?results(g):g.names.map(name=>({name}))).map(r=>
+          `<div><b>${r.name}</b>${g.hands?`<span class="${color(r.pt)}">${signed(r.pt)}</span>`:''}</div>`).join('')}</div>
+      </button>`).join('')||'<p>没有符合条件的牌局。</p>'}
+    <p>已结算场次按顺位显示四家 PT。</p>`)
+}
+function openDialog(title,html) {
+  dialog.innerHTML=`<div class="row"><h3 id="title">${title}</h3><button class="link" onclick="dialog.close()">关闭</button></div>${html}`
+  dialog.showModal()
+  dialog.scrollTop=0
+}
+function again() {
+  const ids=games[current].ids
+  if(ids.some(i=>!players[i].enabled)) return seats()
+  start(ids,'刚刚')
+  current=games.length-1
+  go('table')
+}
+function settle() {
+  games[current].hands=samples[games[current].no%3]
+  go('table')
+}
+function seats() {
+  const g=games[current]
+  openDialog('开新场 · 半庄',`
+    <p>保留上一场的桌规。调整四人座次，东家起庄。</p>
+    <form>
+      ${g.ids.map((id,i)=>`<label class="row">${'东南西北'[i]}<select name="seat">
+        <option value="">请选择</option>
+        ${players.map((p,j)=>p.enabled?`<option value="${j}" ${id===j?'selected':''}>${p.name}</option>`:'').join('')}
+      </select></label>`).join('')}
+      <p role="alert"></p><div class="tools"><button class="primary">确认开桌</button></div>
+    </form>`)
+  dialog.querySelector('form').onchange=()=>dialog.querySelector('[role=alert]').textContent=''
+  dialog.querySelector('form').onsubmit=e=>{
+    e.preventDefault()
+    const ids=new FormData(e.target).getAll('seat')
+    if(ids.includes('')||new Set(ids).size!==4) {
+      dialog.querySelector('[role=alert]').textContent='请选择四位不同的牌友。'
+      return
+    }
+    dialog.close()
+    start(ids.map(Number),'刚刚')
+    current=games.length-1
+    go('table')
+  }
+}
+function people() {
+  render('people',`<div class="row"><h2>牌友</h2><button class="link" onclick="edit()">＋ 新增牌友</button></div>
+    <p>轻点名字查看个人战绩。停用后仍保留历史。</p>
+    <section>${players.map((p,id)=>`
+      <div class="item"><span class="avatar">${Array.from(p.name)[0]}</span>
+        <button class="link ellipsis" style="text-align:left" onclick="period=2;person(${id},'people')">${p.name}</button>
+        <small>${p.enabled?games.filter(g=>g.hands&&g.ids.includes(id)).length+' 场':'已停用'}</small>
+        <button class="link" onclick="edit(${id})" aria-label="编辑${p.name}">编辑</button>
+      </div>`).join('')}</section>`)
+}
+function edit(id) {
+  const p=players[id]
+  openDialog(p?'编辑牌友':'新增牌友',`
+    <form>
+      <label class="row">称呼 <input required maxlength="16" autocomplete="off" value="${p?.name??''}"></label>
+      <p>改名后，历史结算单保留开桌时的名字。</p>
+      <p role="alert"></p>
+      <div class="tools">
+        ${p?`<button type="button" onclick="players[${id}].enabled=!players[${id}].enabled;dialog.close();people()">${p.enabled?'停用':'恢复'}</button>`:''}
+        <button class="primary">保存</button>
+      </div>
+    </form>`)
+  dialog.querySelector('input').oninput=()=>dialog.querySelector('[role=alert]').textContent=''
+  dialog.querySelector('form').onsubmit=e=>{
+    e.preventDefault()
+    const name=dialog.querySelector('input').value.trim()
+    if(!name||/[<>&"']/.test(name)||players.some((v,i)=>v.name===name&&i!==id)) {
+      dialog.querySelector('[role=alert]').textContent='请填写一个不同的简短称呼，避免使用特殊符号。'
+      return
+    }
+    if(p) p.name=name
+    else players.push({name,enabled:true})
+    dialog.close()
+    people()
+  }
+}
+function ranges(action) {
+  return `<div class="select">${periods.map((s,i)=>
+    `<button aria-pressed="${period===i}" onclick="period=${i};${action}">${s}</button>`).join('')}</div>`
+}
+function standings() {
+  const list=players.map((_,id)=>summary(id)).filter(s=>s.count).sort((a,b)=>b.pt-a.pt)
+  const count=list.reduce((n,r)=>n+r.count,0)/4
+  render('stats',`<div class="row"><h2>战绩</h2><small>半庄 · 天凤</small></div>
+    ${ranges('standings()')}
+    <div class="row"><h3>合计 PT</h3><small>${count} 场 · ${list.length} 位牌友</small></div>
+    <section>${list.map((s,i)=>`
+      <button class="item ${i===0?'first':''}" onclick="person(${s.id},'stats')">
+        <i>${i+1}</i><b>${players[s.id].name}<small>${s.count} 场 · 平均顺位 ${s.mean}</small></b>
+        <strong class="${color(s.pt)}">${signed(s.pt)}<small>场均 ${signed(s.pt/s.count)}</small></strong>${chevron}
+      </button>`).join('')}</section>
+    <p>点牌友查看个人和牌率、放铳率和立直表现。</p>`)
+}
+const metrics=[
+  ['和牌率', h=>h.win, '和牌', '有效局'],
+  ['放铳率', h=>h.deal, '放铳', '有效局'],
+  ['立直率', h=>h.riichi, '立直', '有效局'],
+  ['立直后和牌率', h=>h.riichi&&h.win, '立直后和牌', '立直局', h=>h.riichi],
+  ['自摸占比', h=>h.tsumo, '自摸', '和牌局', h=>h.win],
+  ['荒牌听牌率', h=>h.ready, '听牌', '荒牌流局', h=>h.draw],
+]
+function person(id,source) {
+  const s=summary(id)
+  render(source,`
+    <button class="link" onclick="go('${source}')">‹ 返回${tabs[source]}</button>
+    ${ranges(`person(${id},'${source}')`)}
+    <section>
+      <div class="hero">
+        <div class="row"><h2 class="ellipsis">${players[id].name}</h2><span class="badge">半庄 · 天凤</span></div>
+        <p>${s.count} 场　${s.hands.length} 局</p>
+        <div class="values">
+          <div><small>总 PT</small><strong>${s.count?signed(s.pt):'—'}</strong></div>
+          <div><small>场均 PT</small><strong>${s.count?signed(s.pt/s.count):'—'}</strong></div>
+          <div><small>平均顺位</small><strong>${s.mean}</strong></div>
+        </div>
+      </div>
+      <div class="four" style="padding:0 9px 13px">${[1,2,3,4].map(i=>`
+        <div><small>${i} 位</small><b>${s.rows.filter(r=>r.rank===i).length} 场</b></div>`).join('')}</div>
+    </section>
+    <div class="row"><h3>技术指标</h3><small>点指标查看对应局</small></div>
+    <section class="grid">${metrics.map(([title,test,,,base],i)=>{
+      const n=s.hands.filter(test).length, total=base?s.hands.filter(base).length:s.hands.length
+      const pct=total?n/total*100:0
+      return `<button class="metric" onclick="showHands(${id},${i})">${title}
+        <strong>${total?pct.toFixed(1)+'%':'—'}</strong>
+        <div class="bar"><div style="width:${pct}%"></div></div><small>${n} / ${total} 局</small></button>`
+    }).join('')}</section>`)
+}
+function showHands(id,i) {
+  const [title,test,what,group,base]=metrics[i]
+  const {hands}=summary(id)
+  const list=hands.filter(test)
+  openDialog(players[id].name+' · '+title,`
+    <p>${what} ${list.length} 局 / ${group} ${base?hands.filter(base).length:hands.length} 局</p>
+    ${list.reverse().map(h=>'<small>'+label(h.g)+'</small>'+line(h.g,h.j)).join('')||'<p>暂无对应记录。</p>'}`)
+}
+// 单手使用正式编辑器的示例牌，四种收付取自 scoring.ts。只用于演示临时试算。
+const trial=document.querySelector('#trial')
+const payments=[
+  [[0,2000,-2000,0],[-1300,2700,-700,-700]],
+  [[0,1300,-1300,0],[-1000,2000,-500,-500]],
+]
+let winning=0,method=0
+function sampleTile(code) {
+  const n=Number(code[0]), suit=code[1]
+  const ink='#192f45', red='#b12a23', green='#136042'
+  const pair=y=>[[8,y],[22,y]], triple=y=>[[6,y],[15,y],[24,y]]
+  const positions={
+    '3s':[[15,10],...pair(30)], '6s':[...triple(11),...triple(31)],
+    '7s':[[15,8],...triple(21),...triple(34)], '4p':[...pair(11),...pair(31)],
+    '5p':[...pair(9),[15,21],...pair(33)], '6p':[...pair(8),...pair(21),...pair(34)],
+    '8p':[...pair(6),...pair(16),...pair(26),...pair(36)]
+  }
+  let face
+  if(suit==='m') {
+    face=`<g font-size="18" font-weight="900" font-family="serif" text-anchor="middle">
+      <text x="15" y="18" fill="${ink}">${'一二三四'[n-1]}</text><text x="15" y="37" fill="${red}">萬</text></g>`
+  } else if(code==='8s') {
+    face=`<path d="M5 5L11 19H19L25 5M5 37L11 23H19L25 37M5 13L3 21L5 29M25 13L27 21L25 29" stroke="${green}" stroke-width="3" fill="none"/>`
+  } else {
+    face=positions[code.replace('4s','4p').replace('5s','5p')].map(([x,y],i)=>{
+      if(suit==='s') return `<rect x="${x-2.6}" y="${y-6}" width="5.2" height="12" rx="2"
+        fill="${n===7&&i===0||n===5&&i===2?red:green}"/>`
+      const color=n===5&&i===2||n===6&&i>=2?red:n===4&&(i===0||i===3)||n===6?green:ink
+      return `<circle cx="${x}" cy="${y}" r="${n===8?4:5}" fill="${color}"/>
+        <circle cx="${x}" cy="${y}" r="2.4" fill="none" stroke="#fff"/>`
+    }).join('')
+  }
+  return `<svg viewBox="0 0 30 42" aria-hidden="true">${face}</svg>`
+}
+trial.querySelector('.rack').innerHTML='2m 3m 4m 4p 5p 6p 8p 8p 3s 4s 5s 6s 7s 8s'.split(' ').map(sampleTile).join('')
+function preview(win,tsumo) {
+  winning=win
+  method=tsumo
+  trial.querySelectorAll('.rack svg').forEach((t,i)=>t.classList.toggle('won',i===win))
+  for(const [id,value] of [['winning',win],['method',tsumo]]) {
+    trial.querySelectorAll('#'+id+' button').forEach((b,i)=>b.setAttribute('aria-pressed',i===value))
+  }
+  const delta=payments[win][tsumo]
+  const yaku=[tsumo?'门清自摸':'',win?'':'平和','断幺九'].filter(Boolean)
+  const fu=[[30,20],[40,30]][win][tsumo]
+  trial.querySelector('#payment').innerHTML=`
+    <div class="row"><b>支付预览</b><small>东场 · 0 本场 · 0 供托</small></div>
+    <div class="preview"><strong>${delta[1].toLocaleString('en-US')}</strong> 点<b>${yaku.length} 番 ${fu} 符</b>
+      <div>${yaku.map(y=>'<span>'+y+' 1</span>').join('')}</div>
+    </div>
+    <p>${tsumo?'南家自摸':'西家放铳 → 南家荣和'}</p>
+    <div class="four">${delta.map((v,i)=>`<div><small>${'东南西北'[i]}家</small>
+      <b>${v>0?'+':''}${v.toLocaleString('en-US')}</b></div>`).join('')}</div>`
+}
+function showTrial() {
+  preview(0,0)
+  trial.showModal()
+  trial.scrollTop=0
+}
+function openTrial() {
+  history.pushState({trial:true},'')
+  showTrial()
+}
+function leaveTrial() {
+  if(history.state?.trial) history.back()
+  else trial.close()
+}
+trial.addEventListener('cancel',e=>{e.preventDefault();leaveTrial()})
+window.addEventListener('popstate',()=>{
+  if(history.state?.trial) showTrial()
+  else trial.close()
+})
+function guide() {
+  openDialog('日麻速查 · 示例',`<p>单手示例中的役种</p>
+    <ul class="guide-list"><li>平和 · 门清 1 番</li><li>断幺九 · 1 番</li><li>门清自摸 · 1 番</li></ul>
+    <p>同一副示例牌和二万是两面，和三万是嵌张。改和三万后，平和不成立。</p>`)
+}
+go('table')
+if(history.state?.trial) showTrial()
+</script>
+</html>

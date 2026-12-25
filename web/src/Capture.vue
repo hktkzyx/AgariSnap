@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Hand } from './scoring'
-import { recognize, type Box, type Reading } from './recognition'
+import { recognize, type Box, type Reply } from './recognition'
+import { feedbackConsent } from './feedback'
+import FeedbackSettings from './FeedbackSettings.vue'
+import { cameraAspect, requestLandscape, viewfinderRect } from './camera'
 import Modal from './Modal.vue'
 
 const props = defineProps<{ hand: Hand; focus?: Box }>()
-const emit = defineEmits<{ detected: [tiles: Reading[]]; photo: [src:string] }>()
+const emit = defineEmits<{ detected: [reply:Reply, image:Blob, consent:string]; photo: [src:string] }>()
 const video = ref<HTMLVideoElement>()
 const canvas = ref<HTMLCanvasElement>()
 const album = ref<HTMLInputElement>()
 const camera = ref<HTMLInputElement>()
 const stream = shallowRef<MediaStream>()
+const ready = ref(false)
+let releaseLandscape: (() => void) | undefined
 const stage = ref<''|'camera'|'crop'>('')
 const crop = ref<Box>([0,0,1,1])
 const preview = ref('')
@@ -27,10 +32,16 @@ function cancel() {
   request = undefined
   busy.value = false
 }
-function close() {
-  cancel()
+function stopCamera() {
   stream.value?.getTracks().forEach(t => t.stop())
   stream.value = undefined
+  ready.value = false
+  releaseLandscape?.()
+  releaseLandscape = undefined
+}
+function close() {
+  cancel()
+  stopCamera()
   stage.value = ''
   anchor = undefined
 }
@@ -58,10 +69,14 @@ async function openCamera() {
   close()
   error.value = ''
   const key = revision
+  const release = await requestLandscape()
+  if (key !== revision || document.hidden) { release?.(); return }
+  releaseLandscape = release
   stage.value = 'camera'
   try {
     const feed = await navigator.mediaDevices.getUserMedia({
-      audio:false, video:{ facingMode:{ ideal:'environment' }, width:{ ideal:2560 }, height:{ ideal:1440 } },
+      audio:false, video:{ facingMode:{ ideal:'environment' }, aspectRatio:{ ideal:cameraAspect },
+        width:{ ideal:2560 }, height:{ ideal:1440 } },
     })
     if (key !== revision) { feed.getTracks().forEach(t => t.stop()); return }
     stream.value = feed
@@ -73,17 +88,18 @@ async function openCamera() {
     error.value = '相机不可用，请检查授权或改用系统相机、相册'
   }
 }
-async function draw(source: CanvasImageSource, w: number, h: number, guided = false) {
-  if (!w || !h) return
+async function draw(source: CanvasImageSource, width: number, height: number, guided = false) {
+  if (!width || !height) return
+  const { x,y,w,h } = guided ? viewfinderRect(width,height) : { x:0,y:0,w:width,h:height }
   stage.value = 'crop'
   await nextTick()
-  const el = canvas.value!
+  const el = canvas.value
+  if (!el) return
   const scale = Math.min(1, 3200 / Math.max(w,h))
   el.width = Math.round(w*scale)
   el.height = Math.round(h*scale)
-  el.getContext('2d')!.drawImage(source,0,0,el.width,el.height)
-  stream.value?.getTracks().forEach(t => t.stop())
-  stream.value = undefined
+  el.getContext('2d')!.drawImage(source,x,y,w,h,0,0,el.width,el.height)
+  stopCamera()
   crop.value = guided ? [.04,.35,.96,.65] : w/h > 3 ? [0,0,1,1] : [.03,.35,.97,.65]
 }
 function shoot() {
@@ -147,10 +163,12 @@ async function upload() {
   busy.value = true
   error.value = ''
   const timer = setTimeout(() => controller.abort(), 8500)
+  const consent = feedbackConsent.value
+  const image = blob
   try {
-    const result = await recognize(blob, controller.signal)
+    const result = await recognize(image, controller.signal)
     if (key !== revision || controller.signal.aborted) return
-    emit('detected', result.tiles)
+    emit('detected', result, image, consent)
   } catch (e) {
     if (key !== revision) return
     error.value = controller.signal.aborted ? '识别超时' :
@@ -198,6 +216,7 @@ function submit() {
     </div>
     <input type="file" hidden accept="image/*" ref="album" aria-label="相册照片" @change="load">
     <input type="file" hidden accept="image/*" capture="environment" ref="camera" aria-label="系统相机" @change="load">
+    <FeedbackSettings />
     <div class="original" v-if="preview">
       <img :src="preview" alt="本次上传的牌面裁图">
       <div v-if="focus" class="frame" :style="style(focus)"></div>
@@ -210,15 +229,24 @@ function submit() {
       <a v-if="error.includes('登录')" href="/api/health" target="_blank" rel="noopener">重新登录</a>
     </div>
     <button v-if="preview && !busy" class="link" @click="clear">移除照片</button>
-    <Modal v-if="stage" :title="stage === 'camera' ? '对准一排手牌' : '框选手牌'" @close="close">
+    <Modal v-if="stage" :class="stage+'-dialog'" :title="stage === 'camera' ? '横向拍摄 · 对准一排手牌' : '框选手牌'" @close="close">
       <template v-if="stage === 'camera'">
-        <div class="original"><video ref="video" muted playsinline autoplay></video>
-          <div class="frame guide"></div>
+        <div class="lens">
+          <div class="original viewfinder" :style="{aspectRatio:cameraAspect}">
+            <video ref="video" muted playsinline autoplay @canplay="ready=true"></video>
+            <div class="frame guide"></div>
+          </div>
+          <div class="line shutter">
+            <button @click="close(); camera?.click()">系统相机</button>
+            <button class="primary" :disabled="!ready" @click="shoot">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>
+              拍摄
+            </button>
+          </div>
         </div>
-        <div class="line"><button @click="close(); camera?.click()">系统相机</button><button class="primary" @click="shoot">拍摄</button></div>
       </template>
       <template v-else>
-        <p>拖出矩形，只保留一排竖直的牌。副露、杠和指示牌请另录。</p>
+        <p>拖出横框，只保留一排正向手牌。指示牌请另录。</p>
         <div class="crop-area">
           <canvas ref="canvas" @pointerdown="pointer($event,true)" @pointermove="pointer($event)"
             @pointerup="anchor = undefined" @pointercancel="anchor = undefined"></canvas>
@@ -228,7 +256,7 @@ function submit() {
           <button @click="rotate">旋转</button><button @click="crop = [0,0,1,1]">全图</button>
           <button class="primary" @click="submit">上传裁图识别</button>
         </div>
-        <small>只上传框内画面，识别成功会替换手牌。服务端不保留图片。</small>
+        <small>只上传框内画面，识别成功会替换手牌。{{ feedbackConsent ? '已开启纠错收集，完成核对后会保存有纠错记录的裁图。' : '服务端不保留图片。' }}</small>
         <p v-if="error" class="alert">{{ error }}</p>
       </template>
     </Modal>

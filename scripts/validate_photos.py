@@ -198,7 +198,7 @@ def run():
             viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
         )
         page.set_default_timeout(10000)
-        page.goto(f"http://127.0.0.1:{args.port}/")
+        page.goto(f"http://127.0.0.1:{args.port}/#single")
         results = []
         next_start = 0
         for idx, (row, data) in enumerate(samples[: args.limit]):

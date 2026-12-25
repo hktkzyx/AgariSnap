@@ -7,6 +7,7 @@ dependencies = [
     "numpy>=2,<3",
     "onnxruntime==1.32.0",
     "pillow>=12.1,<14",
+    "pydantic>=2,<3",
     "python-multipart>=0.0.22,<1",
     "uvicorn>=0.34,<1",
 ]

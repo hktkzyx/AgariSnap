@@ -60,6 +60,7 @@ nav.segments button { padding:9px 25px }
 .status { margin-left:10px; display:flex; align-items:center; gap:7px; color:var(--green) }
 .status::before { content:""; width:7px; height:7px; border-radius:50%; background:#369a70 }
 .status.dim::before { background:#cf793c }
+.guide-button { width:40px; flex-shrink:0; border-radius:50%; padding:0; color:var(--green) }
 .workspace { display:grid; grid-template-columns:minmax(0,1.28fr) minmax(0,1fr); align-items:start; gap:20px }
 .panel,.modal,.score { border-radius:20px; background:var(--cream); padding:clamp(17px,2.25vw,26px); min-width:0 }
 .panel { border:1px solid var(--line); box-shadow:0 5px 18px #3a453505 }
@@ -69,9 +70,17 @@ nav.segments button { padding:9px 25px }
 .capture-actions { display:grid; grid-template-columns:1.33fr 1fr }
 .capture-actions button { min-height:50px; border-radius:13px; font-size:15px }
 .icon { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linejoin:round; stroke-linecap:round }
-.capture > * + *:not([hidden]) { margin-top:10px }
+.capture > * + *:not([hidden],dialog) { margin-top:10px }
+.capture > .feedback:not([hidden],dialog) { margin-top:4px; gap:2px 8px }
+.feedback > button.link { font-size:13px }
+.feedback > small { font-size:12px }
 .original,.crop-area { position:relative; border-radius:8px; overflow:hidden; text-align:center }
 .original img,.original video { width:100%; display:block }
+dialog.camera-dialog,dialog.crop-dialog { max-width:min(96vw,900px); max-height:96dvh }
+.lens { display:grid; gap:14px; grid-template-columns:minmax(0,1fr) }
+.viewfinder { width:100%; background:#112b25; min-height:0 }
+.viewfinder video { position:absolute; inset:0; height:100%; object-fit:cover }
+.shutter .primary { min-height:48px; min-width:100px; border-radius:24px }
 .crop-area { margin:auto; max-width:100%; width:fit-content }
 .crop-area canvas { display:block; max-width:100%; max-height:54dvh; touch-action:none; cursor:crosshair }
 .frame { position:absolute; pointer-events:none; border:2px solid #ffcd6a; box-shadow:0 0 0 90vmax #0b1b207d }
@@ -112,6 +121,15 @@ nav.segments button { padding:9px 25px }
 .meld .tile { width:25px }
 .meld span { color:var(--green) }
 .meld button { width:27px }
+.rack-sets .wrap { margin-top:10px; gap:7px }
+.modal .palette { width:min(100%,400px); margin-inline:auto }
+.rack-sets button { padding:8px; gap:4px }
+.rack-sets button[aria-pressed=true] { outline:2px solid var(--green) }
+.yaku-options { gap:7px }
+.yaku-options:empty { display:none }
+.yaku-options label,.yaku-options button { min-height:38px; padding:6px 10px; font-weight:500 }
+.yaku-options label { background:#f4f4e8; border:1px solid #e6e4ca; border-radius:10px; cursor:pointer }
+.yaku-options .checked { background:#fff1cd; border-color:#d7ae5a }
 .selection { display:grid; gap:10px }
 .selection button { padding:6px 9px }
 .fields { border-top:1px solid var(--line); padding-top:14px; display:grid; gap:13px }
@@ -151,13 +169,14 @@ body:has(dialog[open]) { overflow:hidden }
 .nums { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr) }
 .nums label { display:grid; justify-items:start; gap:5px; grid-template-columns:100% }
 .nums input[type=number] { width:100% }
+.end-target input[type=number] { width:7em }
+.setup .segments button { padding-inline:3px; white-space:nowrap }
 .history { max-height:72vh; overflow:auto }
 .record { border-top:1px solid var(--line); padding-top:12px; font-size:14px; overflow-wrap:anywhere }
 .record p { color:var(--green); margin:4px 0 }
 .ranks .line { padding:13px 0; border-bottom:1px solid var(--line) }
 .ranks strong { color:var(--green); font-size:19px }
 .ranks b,.modal b,.board b,.score p { overflow-wrap:anywhere }
-.ranks .line:first-child strong { color:var(--red) }
 @media (max-width:970px) {
   .segments button { padding:7px 6px }
   .fields .line > b { min-width:3em }
@@ -189,6 +208,13 @@ body:has(dialog[open]) { overflow:hidden }
   .players article { padding:10px }
   .payments { font-size:14px }
 }
+@media (orientation:landscape) and (max-height:640px) {
+  .camera-dialog .modal,.crop-dialog .modal { gap:8px; padding:10px }
+  .lens { grid-template-columns:minmax(0,1fr) 106px; align-items:center; gap:10px }
+  .viewfinder { max-width:calc((96dvh - 68px) * 16 / 9); justify-self:center }
+  .shutter { flex-direction:column-reverse; gap:16px }
+  .crop-dialog .crop-area canvas { max-height:calc(96dvh - 180px) }
+}
 @media(max-width:370px) {
   button,.fields .line > b,.segments button,label { font-size:13px }
   .segments button { padding:6px 3px }
@@ -199,4 +225,92 @@ body:has(dialog[open]) { overflow:hidden }
   #round input { width:3.3em }
   .payments { font-size:12px }
   .toggles { grid-template-columns:1fr }
+}
+
+/* The quick calculator is a temporary view. The four persistent destinations stay together. */
+header { margin-bottom:16px }
+@media(max-width:840px) {
+  header { position:sticky; top:0; z-index:4; padding:8px 0; margin:0 4px 8px; background:#f6f5ef }
+  main { margin-top:5px }
+  .workspace :is(input,select,button,summary),.page :is(input,select,button,summary) { scroll-margin-top:62px }
+}
+.quick { margin-left:auto; color:var(--green); padding-inline:11px; border-color:#bed4c6; white-space:nowrap }
+.back { min-height:42px; padding-right:12px }
+header h2 { margin:auto; font-size:18px }
+.trial-hint { margin:0 auto 12px; text-align:center }
+nav.main-tabs { max-width:580px; width:100%; margin:0 auto 18px; gap:2px; padding:4px }
+nav.main-tabs button { padding:8px 3px; min-height:42px; position:relative; font-size:15px }
+nav .live::after { content:''; position:absolute; top:6px; right:10%; width:6px; height:6px; background:#268058; border-radius:50% }
+footer .status { margin:0 auto 5px; justify-content:center; font-size:12px }
+.page { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; overflow-wrap:anywhere }
+.page h3 { font-size:16px; margin:0 }
+.page select { max-width:100%; text-overflow:ellipsis }
+.page .segments button { padding:7px 2px; min-height:38px }
+.empty { text-align:center; padding:28px 16px }
+.empty p { margin-top:6px }
+.seat-picker { display:grid; gap:10px }
+.seat-picker>div { display:grid; grid-template-columns:1.25fr 1fr; min-width:0; gap:8px; align-items:center }
+.seat-picker b { overflow-wrap:anywhere }
+.seat-picker label { min-width:0 }
+.seat-picker input[type=text] { width:0; flex:1; padding:7px }
+.seat-picker select { width:100%; text-overflow:ellipsis }
+.seat-picker input[type=radio] { flex:none }
+.badge { color:var(--green); padding:4px 9px; font-size:12px; font-weight:600; background:#e3f2e7; border-radius:9px }
+.board .positive,.positive { color:var(--green) }
+.board .negative,.negative { color:var(--red) }
+.board .ranks strong { font-size:17px }
+.board .ranks .line { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(5em,auto); gap:8px; text-align:right }
+.ranks b { text-align:left }
+.backups { gap:8px }
+.conflicts { max-height:30vh; overflow:auto }
+.detail-actions { margin-bottom:12px }
+.dates input { max-width:100%; min-width:0; background:var(--cream); border:1px solid var(--line); padding:6px; border-radius:9px }
+.game-card { width:100%; padding:16px; display:block; text-align:left }
+.game-card small { font-size:12px }
+.four-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); text-align:center; margin-top:12px }
+.four-grid>* { padding:0 4px; min-width:0 }
+.four-grid>*+* { border-left:1px solid var(--line) }
+.four-grid span span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px }
+.four-grid strong { display:block; font-size:16px; margin-top:3px }
+.record details { border:0; padding-top:6px }
+.record details>*+* { margin-top:8px }
+.hand-view,.hand-view span { display:flex; gap:2px; flex-wrap:wrap }
+.hand-view span { margin-left:3px }
+.hand-view .tile { width:clamp(16px,4.5vw,24px) }
+.hand-view .winning { outline:2px solid #dca34d; transform:translateY(-3px) }
+.list.panel { padding:0; overflow:hidden }
+.list>*+* { border-top:1px solid var(--line) }
+.person-row { display:flex; gap:12px; align-items:center; padding:12px 16px }
+.person-row .person { text-align:left; flex:1; min-width:0; gap:10px; justify-content:flex-start }
+.avatar { display:grid; place-items:center; background:#e8f1e9; color:var(--green); border-radius:12px; width:38px; height:38px; flex:none }
+.person-row small,.placements small { display:block; font-size:12px; margin:3px 0 }
+.result-row { width:100%; justify-content:space-between; text-align:left; padding:14px 16px; background:none; border-radius:0; border-width:0 }
+.list .result-row+.result-row { border-top:1px solid var(--line) }
+.person-row.result-row:first-child { background:#fff9e9 }
+.stat-pt { font-size:17px; text-align:right }
+.board-heading { display:grid; gap:5px }
+.board.settled { --pad:clamp(17px,2.25vw,26px); overflow:hidden }
+.settled .board-heading { margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) -12px }
+.settled h2 { font-size:21px }
+.settled .board-heading small { color:#d4e7df }
+.settled .badge { background:#ffffff20; color:#ffdc95 }
+@media(max-width:840px) { .board.settled { --pad:clamp(12px,3.8vw,20px) } }
+.stat-hero,.settled .board-heading { padding:18px; color:#fff; font-size:13px;
+  background:repeating-radial-gradient(circle at 113% -65px,transparent 0 14px,#fff4be13 14px 15px),linear-gradient(105deg,#104337,#176451) }
+.stat-hero h2 { font-size:22px }
+.stat-values { display:grid; grid-template-columns:1.2fr 1fr 1fr; gap:6px; margin-top:16px; color:#d4e7df }
+.stat-values strong { display:block; font-size:clamp(18px,5vw,24px); color:white }
+.stat-values div:first-child strong { color:#ffdc95 }
+.four-grid.placements { padding:0 6px 12px }
+.metrics { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:18px; overflow:hidden }
+.metrics button { padding:14px 16px; display:block; border:none; border-radius:0; text-align:left }
+.metrics small { font-size:12px }
+.metrics strong { font-size:23px; display:block }
+.meter { display:block; height:5px; background:#e6ebe4; border-radius:5px; margin:7px 0 }
+.meter i { display:block; height:100%; background:#38806a; border-radius:5px }
+@media(max-width:370px) {
+  .quick { padding-inline:7px; gap:3px }
+  .game-card,.person-row,.metrics button { padding:12px 10px }
+  .four-grid strong,.board .ranks strong { font-size:14px }
+  .detail-actions { gap:6px }
 }

@@ -1,22 +1,53 @@
-import { countOK, defaultRules, emptyHand, score, stockError, type Hand } from './scoring'
+import { countOK, defaultRules, emptyHand, score, stockError, type Hand, type Score } from './scoring'
 import { winds, numerals, type Tile } from './tiles'
 
 export const seats = [0, 1, 2, 3]
 export const seat = (player: number, dealer: number) => (player - dealer + 4) % 4
 export const player = (wind: number, dealer: number) => (wind + dealer) % 4
-export const roundLabel = (s: State) => winds[Math.floor(s.round / 4)] + numerals[s.round % 4 + 1] + '局'
-
+export const formats = [
+  { rounds: 1, name: '东风战' }, { rounds: 2, name: '半庄' },
+  { rounds: 4, name: '全庄' }, { rounds: 0, name: '无限循环' },
+]
+export const formatName = (rounds: number) => formats.find(f => f.rounds === rounds)?.name
+const roundWind = (s: State) => Math.floor(s.round / 4) % 4
+export function roundLabel(s: State) {
+  const cycle = Math.floor(s.round / 16) + 1
+  return (cycle > 1 ? '第 ' + cycle + ' 圈 · ' : '') + winds[roundWind(s)] + numerals[s.round % 4 + 1] + '局'
+}
+// These presets cover table points and placement only. Leave hand rules and
+// match length under the players' control.
+interface Preset {
+  name: string; start: number; target: number; oka: number; uma: number[]; ties: 'seat' | 'share'
+}
+export const presets: Preset[] = [
+  { name: '天凤', start: 25000, target: 30000, oka: 20, uma: [20, 10, -10, -20], ties: 'seat' },
+  { name: '雀魂', start: 25000, target: 25000, oka: 0, uma: [15, 5, -5, -15], ties: 'seat' },
+  { name: 'M 联赛', start: 25000, target: 30000, oka: 20, uma: [30, 10, -10, -30], ties: 'share' },
+  { name: 'WRC', start: 30000, target: 30000, oka: 0, uma: [15, 5, -5, -15], ties: 'share' },
+]
+export function settlement(p: Preset) {
+  return {
+    start: p.start, target: p.target, endTarget: 30000, oka: p.oka,
+    uma: [...p.uma], ties: p.ties, rounding: 'tenth' as 'tenth' | 'integer' | 'exact',
+  }
+}
 export function defaults() {
   return {
     names: ['玩家一', '玩家二', '玩家三', '玩家四'], first: 0, rounds: 2,
-    start: 25000, target: 30000, oka: 20, uma: [20, 10, -10, -20],
-    ties: 'seat' as 'seat' | 'share', rounding: 'tenth' as 'tenth' | 'integer' | 'exact',
+    ...settlement(presets[0]),
     drawPool: 3000, repeat: 'tenpai' as 'tenpai' | 'win' | 'always',
     bust: true, extension: true, agariYame: true,
     maxWinners: 3, honbaOnce: true, rules: defaultRules(),
   }
 }
-export type Config = ReturnType<typeof defaults>
+// Older v1 books used the PT return score as the threshold for overtime too.
+export type Config = Omit<ReturnType<typeof defaults>, 'endTarget'> & { endTarget?: number }
+export const threshold = (c: Config) => c.endTarget === undefined ? c.target : c.endTarget
+export function presetName(c: Config) {
+  return presets.find(p => c.start === p.start && c.target === p.target && c.oka === p.oka &&
+    p.uma.every((v,i) => c.uma[i] === v) && c.ties === p.ties &&
+    c.rounding === 'tenth' && threshold(c) === 30000)?.name ?? '自定义'
+}
 export type Action =
   | { type: 'riichi'; who: number; level: 1 | 2 }
   | { type: 'win'; hands: Hand[] }
@@ -33,7 +64,10 @@ export interface State {
   riichi: number[]
   finished: boolean
 }
-export interface RecordLine { id: string; label: string; delta: number[]; after: State }
+export interface RecordLine {
+  id: string; label: string; delta: number[]; before: State; after: State
+  entry: Entry; wins: { who: number; hand: Hand; result: Score }[]
+}
 
 function requireValid(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message)
@@ -47,14 +81,16 @@ const validId = (id: unknown) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}
 export function checkConfig(c: Config) {
   requireValid(four(c.names) && unique(c.names) && c.names.every(n =>
     typeof n === 'string' && n.trim() === n && n.length >= 1 && n.length <= 16), '请填写四个不同的玩家名，最多 16 个字')
-  requireValid(validSeat(c.first) && [1, 2].includes(c.rounds), '起庄或场数无效')
-  requireValid([c.start, c.target].every(n => countOK(n, 1000000) && n >= 1000 && n % 100 === 0), '起始分和返点须为 100 的整数倍，至少 1000 点')
+  requireValid(validSeat(c.first) && formatName(c.rounds), '起庄或场数无效')
+  requireValid([c.start, c.target, threshold(c)].every(n => countOK(n, 1000000) && n >= 1000 && n % 100 === 0), '起始分、返点和终局线须为 100 的整数倍，至少 1000 点')
   requireValid(four(c.uma) && c.uma.every(validPT) && validPT(c.oka), '请核对顺位马与头名奖励')
   requireValid([0, 3000].includes(c.drawPool) && ['tenpai', 'win', 'always'].includes(c.repeat)
     && ['seat','share'].includes(c.ties) && ['tenth','integer','exact'].includes(c.rounding)
     && [1,2,3].includes(c.maxWinners), '流局、荣和或顺位规则无效')
-  requireValid([c.bust,c.extension,c.agariYame,c.honbaOnce,...Object.keys(defaultRules()).map(
-    key => c.rules[key as keyof typeof c.rules])].every(x => typeof x === 'boolean'), '缺少牌桌规则')
+  const keys = Object.keys(defaultRules()) as (keyof typeof c.rules)[]
+  requireValid([c.bust,c.extension,c.agariYame,c.honbaOnce,...keys.map(
+    key => key === 'allowNoYaku' && !Object.hasOwn(c.rules,key) ? false : c.rules[key]
+  )].every(x => typeof x === 'boolean'), '缺少牌桌规则')
 }
 
 export function start(config: Config): Book {
@@ -63,7 +99,7 @@ export function start(config: Config): Book {
 }
 
 export function handFor(state: State, who: number): Hand {
-  return { ...emptyHand(), winner: seat(who, state.dealer), wind: Math.floor(state.round / 4),
+  return { ...emptyHand(), winner: seat(who, state.dealer), wind: roundWind(state),
     riichi: state.riichi[who], honba: state.honba, sticks: state.sticks }
 }
 
@@ -85,6 +121,10 @@ export function ranking(points: number[], c: Config) {
 
 function payWinners(s: State, c: Config, hands: Hand[]) {
   requireValid(Array.isArray(hands) && hands.length > 0 && hands.length <= c.maxWinners, '请核对桌规允许的和牌人数')
+  // Earlier v1 books stored the opt-in on individual winners. Honor it only
+  // when replaying a book without the table rule, never on a new table.
+  const legacyNoYaku = (h: { special: string }) => !Object.hasOwn(c.rules,'allowNoYaku') && h.special === 'noYaku'
+  const special = (h: Hand) => legacyNoYaku(h) ? '' : h.special
   const first = hands[0]
   const loser = first.loser
   const ordered = hands.slice().sort((a, b) => seat(a.winner, loser!) - seat(b.winner, loser!))
@@ -92,20 +132,22 @@ function payWinners(s: State, c: Config, hands: Hand[]) {
   const joint: Tile[] = [...first.indicators, ...(hands.find(h => h.riichi)?.ura ?? [])]
   const winners = ordered.map((h, i) => {
     const who = player(h.winner, s.dealer)
-    requireValid(h.wind === Math.floor(s.round / 4) && h.riichi === s.riichi[who]
+    requireValid(h.wind === roundWind(s) && h.riichi === s.riichi[who]
       && h.honba === s.honba && h.sticks === s.sticks, '局况已变化，请重新录入')
     if (hands.length > 1) {
       requireValid(h.method === 'ron' && h.loser === loser && h.tiles[h.win!] === first.tiles[first.win!]
         && h.indicators.join() === first.indicators.join()
         && (!h.riichi || h.ura.join() === hands.find(other => other.riichi)!.ura.join())
-        && h.special === first.special, '多人荣和需同一放铳者、和牌张、指示牌和特殊和牌条件')
+        && special(h) === special(first), '多人荣和需同一放铳者、和牌张、指示牌和特殊和牌条件')
     }
-    const preview = score({ ...h, sticks: i ? 0 : s.sticks, honba: i && c.honbaOnce ? 0 : s.honba }, c.rules, s.dealer)
+    const rules = legacyNoYaku(h) ? { ...c.rules, allowNoYaku:true } : c.rules
+    const preview = score({ ...h, special:special(h), sticks: i ? 0 : s.sticks,
+      honba: i && c.honbaOnce ? 0 : s.honba }, rules, s.dealer, s)
     if (preview.issue) throw new Error(preview.issue.message)
     // A single physical discard can complete several hands.
     joint.push(...h.tiles.filter((_, j) => !i || j !== h.win) as Tile[], ...h.melds.flatMap(m => m.tiles))
     s.points = s.points.map((p, j) => p + preview.result.payments[j])
-    return who
+    return { who, hand:h, result:preview.result }
   })
   const error = stockError(joint, c.rules)
   requireValid(!error, '合并和牌后，' + error)
@@ -123,14 +165,17 @@ function settle(s: State, c: Config) {
 
 function advance(s: State, c: Config, repeat: boolean, draw: boolean) {
   s.riichi.fill(0)
-  const last = 4 * c.rounds - 1
-  const leader = order(s.points, c)[0]
-  const reached = s.points[leader] >= c.target
-  if ((c.bust && Math.min(...s.points) < 0)
-    || (s.round >= last && repeat && reached && leader === s.dealer && c.agariYame)
-    || (s.round >= last && !repeat && (reached || !c.extension || s.round === last + 4))) {
-    settle(s, c)
-    return
+  if (c.rounds !== 0) {
+    const last = 4 * c.rounds - 1
+    const leader = order(s.points, c)[0]
+    const reached = s.points[leader] >= threshold(c)
+    const canExtend = c.extension && c.rounds < 4 && s.round < last + 4
+    if ((c.bust && Math.min(...s.points) < 0)
+      || (s.round >= last && repeat && reached && leader === s.dealer && c.agariYame)
+      || (s.round >= last && !repeat && (reached || !canExtend))) {
+      settle(s, c)
+      return
+    }
   }
   s.honba = repeat || draw ? s.honba + 1 : 0
   if (!repeat) {
@@ -143,6 +188,7 @@ function step(before: State, c: Config, e: Entry): RecordLine {
   requireValid(!before.finished, '牌局已结束')
   const s = { ...before, points: before.points.slice(), riichi: before.riichi.slice() }
   let label: string
+  let wins: RecordLine['wins'] = []
   switch (e.type) {
     case 'riichi':
       requireValid(validSeat(e.who) && [1,2].includes(e.level) && !s.riichi[e.who] && s.points[e.who] >= 1000, '无法重复立直或点数不足')
@@ -152,10 +198,10 @@ function step(before: State, c: Config, e: Entry): RecordLine {
       label = c.names[e.who] + (e.level === 2 ? ' 双立直' : ' 立直')
       break
     case 'win': {
-      const winners = payWinners(s, c, e.hands)
-      label = winners.map(w => c.names[w]).join('、') + (e.hands[0].method === 'ron' ?
+      wins = payWinners(s, c, e.hands)
+      label = wins.map(w => c.names[w.who]).join('、') + (e.hands[0].method === 'ron' ?
         ' 荣和 · ' + c.names[player(e.hands[0].loser!, s.dealer)] + '放铳' : ' 自摸')
-      advance(s, c, winners.includes(s.dealer), false)
+      advance(s, c, wins.some(w => w.who === s.dealer), false)
       break
     }
     case 'draw': {
@@ -180,14 +226,15 @@ function step(before: State, c: Config, e: Entry): RecordLine {
       break
     default: throw new Error('未知的账本操作')
   }
-  requireValid(s.points.reduce((sum,p) => sum + p, s.sticks * 1000) === c.start * 4
-    && countOK(s.honba,99) && countOK(s.sticks,99), '点数不守恒或本场、供托超过 99')
-  return { id: e.id, label: roundLabel(before) + ' · ' + label, after: s, delta: s.points.map((p,i) => p - before.points[i]) }
+  requireValid(s.points.reduce((sum,p) => sum + p, s.sticks * 1000) === c.start * 4, '点数不守恒')
+  if (c.rounds !== 0) requireValid(countOK(s.honba,99) && countOK(s.sticks,99), '本场、供托超过 99')
+  return { id: e.id, label: roundLabel(before) + ' · ' + label, before, after:s, entry:e, wins,
+    delta: s.points.map((p,i) => p - before.points[i]) }
 }
 
 export function replay(book: Book) {
   requireValid(book.version === 1 && validId(book.id) && Array.isArray(book.entries)
-    && book.entries.length <= 5000, '不支持此账本格式或版本')
+    && (book.config.rounds === 0 || book.entries.length <= 5000), '不支持此账本格式或版本')
   checkConfig(book.config)
   const initial: State = {
     points: seats.map(() => book.config.start), round: 0, dealer: book.config.first,

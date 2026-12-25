@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+import sqlite3
 from collections import deque
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -17,6 +18,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import ClientDisconnect
 
 from detector import Detector
+from feedback import Sample, save
 
 MAX_BYTES = 3 * 1024 * 1024
 MAX_BODY = MAX_BYTES + 16384
@@ -35,6 +37,8 @@ class MemoryForm(MultiPartParser):
 async def lifespan(app: FastAPI):
     app.state.detector = None
     app.state.attempts = deque()
+    app.state.feedback_attempts = deque()
+    app.state.feedback_lock = asyncio.Lock()
     app.state.worker = None
     if path := os.getenv("AGARISNAP_MODEL"):
         try:
@@ -69,7 +73,7 @@ async def bounded_stream(request):
         yield chunk
 
 
-async def read_form(request: Request):
+async def read_form(request: Request, field="request_id"):
     if (
         request.headers.get("content-type", "").split(";")[0].strip().lower()
         != "multipart/form-data"
@@ -80,26 +84,32 @@ async def read_form(request: Request):
         if length > MAX_BODY:
             raise HTTPException(413)
         parser = MemoryForm(
-            request.headers, bounded_stream(request), max_files=1, max_fields=1, max_part_size=256
+            request.headers,
+            bounded_stream(request),
+            max_files=1,
+            max_fields=1,
+            max_part_size=256 if field == "request_id" else 15 * 1024,
         )
         form = await parser.parse()
         try:
-            ident, upload = form.get("request_id"), form.get("image")
-            if not isinstance(ident, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", ident):
+            value, upload = form.get(field), form.get("image")
+            if not isinstance(value, str):
+                raise HTTPException(422)
+            if field == "request_id" and not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", value):
                 raise HTTPException(422)
             if not isinstance(upload, UploadFile) or upload.content_type != "image/jpeg":
                 raise HTTPException(415)
             data = await upload.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
                 raise HTTPException(413)
-            return ident, data
+            return value, data
         finally:
             await form.close()
     except (ValueError, MultiPartException, MultipartParseError, ClientDisconnect, KeyError):
         raise HTTPException(422) from None
 
 
-def predict(data, detector):
+def decode(data):
     if not data.startswith(b"\xff\xd8\xff"):
         raise HTTPException(415)
     try:
@@ -113,8 +123,21 @@ def predict(data, detector):
         raise HTTPException(413) from None
     except (UnidentifiedImageError, ValueError, OSError, SyntaxError):
         raise HTTPException(422) from None
-    with pixels:
+    return pixels
+
+
+def predict(data, detector):
+    with decode(data) as pixels:
         return detector(pixels)
+
+
+def limit(attempts):
+    now = monotonic()
+    while attempts and now - attempts[0] >= 60:
+        attempts.popleft()
+    if len(attempts) >= PER_MINUTE:
+        raise HTTPException(429, headers={"Retry-After": "60"})
+    attempts.append(now)
 
 
 @app.post("/api/recognize")
@@ -124,12 +147,7 @@ async def recognize(request: Request):
     if detector is None:
         raise HTTPException(503)
     # One CPU model and a bounded global budget for this single-table installation.
-    now = monotonic()
-    while state.attempts and state.attempts[0] <= now - 60:
-        state.attempts.popleft()
-    if len(state.attempts) >= PER_MINUTE:
-        raise HTTPException(429, headers={"Retry-After": "60"})
-    state.attempts.append(now)
+    limit(state.attempts)
     try:
         async with asyncio.timeout(TIMEOUT):
             ident, data = await read_form(request)
@@ -154,3 +172,42 @@ async def recognize(request: Request):
         raise
     except Exception:  # noqa: BLE001 - never log private decoder and inference inputs
         raise HTTPException(503, "Recognition unavailable") from None
+
+
+def save_feedback(path, annotation, data):
+    try:
+        sample = Sample.model_validate_json(annotation)
+    except ValueError:
+        raise HTTPException(422) from None
+    with decode(data) as pixels:
+        if pixels.width > 2400 or pixels.height > 1600:
+            raise HTTPException(413)
+        return save(path, sample, pixels)
+
+
+@app.post("/api/feedback")
+async def feedback(request: Request):
+    # Require a non-simple request. The recognition route never writes to the sample store.
+    if request.headers.get("x-agarisnap-feedback") != "1":
+        raise HTTPException(403)
+    path = os.getenv("AGARISNAP_FEEDBACK_DB")
+    if not path:
+        raise HTTPException(503)
+    state = app.state
+    limit(state.feedback_attempts)
+    try:
+        async with asyncio.timeout(TIMEOUT):
+            annotation, data = await read_form(request, "sample")
+        if state.feedback_lock.locked():
+            raise HTTPException(429)
+        async with state.feedback_lock:
+            saved = await asyncio.to_thread(save_feedback, Path(path), annotation, data)
+        return {"status": "saved" if saved else "duplicate"}
+    except HTTPException:
+        raise
+    except sqlite3.Error as error:
+        if getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
+            raise HTTPException(507) from None
+        raise HTTPException(503) from None
+    except (TimeoutError, ValueError, OSError):
+        raise HTTPException(503, "Feedback unavailable") from None

@@ -6,7 +6,7 @@ export interface Reading {
   candidates: {tile: Face; score: number}[]
   flags: ('disagreement' | 'low_confidence')[]
 }
-interface Reply { request_id: string; model_version: string; tiles: Reading[] }
+export interface Reply { request_id: string; model_version: string; tiles: Reading[] }
 const validNumber = (x: number) => Number.isFinite(x) && x >= 0 && x <= 1
 
 function validate(r: Reply, id: string) {

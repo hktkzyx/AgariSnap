@@ -25,5 +25,13 @@ case "${1:-status}" in
     start) activate current ;;
     status) docker compose -p agarisnap -f "$(realpath current)/compose.yaml" ps ;;
     stop) docker compose -p agarisnap -f "$(realpath current)/compose.yaml" stop ;;
-    *) echo "usage: ./manage {status|stop|start|use RELEASE|rollback}" >&2; exit 2 ;;
+    feedback)
+        shift
+        if [ "${1:-}" = export ] && [ -t 1 ]; then
+            echo "Redirect the ZIP to a private file." >&2
+            exit 2
+        fi
+        docker compose -p agarisnap -f "$(realpath current)/compose.yaml" exec -T api python feedback.py "$@"
+        ;;
+    *) echo "usage: ./manage {status|stop|start|use RELEASE|rollback|feedback {list|export|delete} [ID]}" >&2; exit 2 ;;
 esac

@@ -45,6 +45,8 @@ def main():
     status, health = fetch(origin + "/api/health", host=host)
     assert status == 200 and json.loads(health)["recognition_ready"]
     assert fetch(origin + "/api/recognize", post=True, host=host)[0] == 415
+    assert fetch(origin + "/api/feedback", post=True, host=host)[0] == 403
+    assert fetch(origin + "/api/feedback", host=host)[0] == 405
     assert fetch(origin + "/", host=host + ".invalid")[0] == 403
     assert fetch(origin + "/api/health", host="outside.invalid")[0] == 403
     print("Gateway accepts", host, "and rejects unrelated hosts")
@@ -77,10 +79,12 @@ def main():
                 time.sleep(0.3)
             assert fetch(base + "/")[0] == 401
             assert fetch(base + "/api/recognize", post=True)[0] == 401
+            assert fetch(base + "/api/feedback", post=True)[0] == 401
             assert fetch(base + "/", identity)[0] == 200
             status, payload = fetch(base + "/api/health", identity)
             assert status == 200 and json.loads(payload)["recognition_ready"]
             assert fetch(base + "/api/recognize", identity, True)[0] == 415
+            assert fetch(base + "/api/feedback", identity, True)[0] == 403
             assert fetch(base + "/api/recognize", post=True)[0] == 401
             print("Temporary Caddy challenge: login, denial and missing credentials OK")
         finally:
