@@ -1,12 +1,14 @@
 # 一拍即和文档导航
 
-第一次跑项目，从[本地开发与验证](guides/development.md)开始。做新功能时，先在[计划](plan.md)中找到任务编号，再从下表选择相应的材料。
+第一次试用，从[快速上手](../README.md#快速上手)开始。想参与开发，先看[本地开发与验证](guides/development.md)与[开发计划](plan.md)。
 
 ## 按任务查阅
 
 | 我要做什么 | 从哪里开始 |
 | --- | --- |
-| 理解记分人的操作路径 | [产品需求与范围](product.md) → [拍照核对规格](features/001-review.md) |
+| 试算示例、开桌或换设备 | [牌桌操作](guides/playing.md) → [备份与恢复](guides/playing.md#备份与恢复) |
+| 判断是否需要上传照片 | [隐私与安全](../SECURITY.md) → [纠错样本管理](guides/access.md#纠错样本管理) |
+| 理解记分人的操作路径 | [产品需求与范围](product.md) → [拍照核对规格](features/001-review.md) → [多场记录、牌友和战绩](features/002-records.md) |
 | 理解选型和已知误差 | [架构与试验](../ARCHITECTURE.md) → [决策 0001](decisions/0001-scoring-boundary.md) |
 | 开发、联调和提交 | [贡献指南](../CONTRIBUTING.md) → [接口参考](api.md) → [本地验证](guides/development.md) |
 | 查看本机实测 | [照片与支付回归](experiments/2026-12-25-recognition.md) → [部署检查](releases/local.md) |

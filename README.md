@@ -1,35 +1,64 @@
 # 一拍即和 · AgariSnap
 
-一台手机记录四人日麻。可以拍一排手牌、核对错牌和查看支付，也可以直接点牌。四人牌桌会记录立直、和牌、流局和终局 PT。
+一台手机就能记录一桌四人日麻。点牌或拍照录入手牌，核对役种、番符和四家收付，打完一场再看顺位和累计 PT。手动算分、记账和战绩查询可以离线使用。
 
-## 开始使用
+[快速上手](#快速上手) · [牌桌操作](docs/guides/playing.md) · [拍照与部署](docs/guides/access.md) · [开发文档](docs/README.md) · [MIT 许可](LICENSE)
 
-本机部署入口为 [http://127.0.0.1:8225/](http://127.0.0.1:8225/)。相机需要浏览器授权，首次联网加载到「离线已就绪」后可以断网重开、手输和记账。
+| 单手算分 | 四人牌桌 | 战绩排行 |
+| :---: | :---: | :---: |
+| ![示例手牌以二万荣和，预览 2000 点](docs/images/score.png) | ![东二局的四家点数和立直供托](docs/images/table.png) | ![按合计 PT 排列的东风战成绩](docs/images/standings.png) |
 
-- **单手算分**　点「试用示例」查看 2,000 点的手牌。点第二张三万，再点「设为和牌张」，预览会变为 1,300 点。
-- **拍照核对**　只框选一排手牌。点有问号的牌看局部和候选，点候选确认，或从牌库替换。13 张可用「补和牌张」单独补入。表指示牌选翻开的那张，箭头后才是实际宝牌。
-- **四人牌局**　按行牌顺序开桌。立直成立时记一次，和牌时选赢家。复数荣和用「另一家荣和」。核对四家净收付后确认入账。账本只在当前浏览器保存，换设备、换域名或清理数据前请导出。
+## 快速上手
 
-最新[公开实图报告](docs/experiments/2026-12-25-recognition.md)中主组 100 手首选全对 90 手，另有 25 手困难样本。识别结果须对照原图。真实安卓机的拍照速度、相机权限与公网登录仍待现场验证。
+只试算分和记账，安装 Node.js 22.12+（22 系列）或 24 系列以及 npm 即可。以下命令会启动本机开发服务器。
 
-## 开发和部署
+```sh
+git clone https://github.com/hktkzyx/AgariSnap.git
+cd AgariSnap
+npm --prefix web ci --ignore-scripts
+npm --prefix web run dev
+```
 
-需要 Node.js 22.12+（22 或 24 系列）、npm、Python 3.12、uv 和 Make。
+打开 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)，点右上角「单手算分」→「试用示例」。二万荣和时是 **2 番 30 符，2,000 点**。点第 2 张牌（三万）→「设为和牌张」，同一手牌变成 **1 番 40 符，1,300 点**。返回后试算清空，牌桌和个人战绩保持原样。
+
+| 想做什么 | 如何启动 | 打开地址 |
+| --- | --- | --- |
+| 手动算分、记录牌局 | 执行上面的命令 | [开发页 5173](http://127.0.0.1:5173/) |
+| 体验断网重开 | 安装前端依赖后在根目录运行 `make preview`，等页面显示「离线已就绪」 | [生产预览 4173](http://127.0.0.1:4173/) |
+| 联调拍照识别 | 按[开发指南](docs/guides/development.md)配置模型，保持开发服务器运行，另开终端执行 `make api` | [开发页 5173](http://127.0.0.1:5173/) |
+| 部署带识别的完整应用 | 准备两份 ONNX 权重和 Docker Compose，按[部署指南](docs/guides/access.md#构建与升级)运行 `make deploy` | [本机服务 8225](http://127.0.0.1:8225/) |
+
+开发页不注册离线缓存。各端口的浏览器存储相互独立。以上地址只指向运行服务的设备，手机访问另一台机器时请先配置[受保护的 HTTPS 入口](docs/guides/access.md)。
+
+## 记一场牌
+
+1. **开桌。** 按行牌顺序填四人，选择起庄者、局制和[计分预设](docs/product.md#四人计分预设)。常来的玩家可以存为牌友，临时玩家也能直接上桌。
+2. **记分。** 立直成立时记一次。和牌时点赢家，手输或核对识别结果，再确认入账。支持副露、复数荣和、流局和撤销。右上角书本可查役种、符数和支付表。
+3. **复盘。** 从「历史」继续暂停的牌局或查看每笔收付。「战绩」按桌规分组，点牌友可查看和牌率、放铳率及对应牌局。
+4. **换设备。** 在原浏览器点「历史 → 全库备份」，到新设备导入并核对冲突。牌局和牌友保存在当前站点的浏览器中，无法通过登录同步。[查看备份与恢复](docs/guides/playing.md#备份与恢复)
+
+## 拍照识别和隐私
+
+拍照识别需要联网访问自己的 API。框选一排手牌后，浏览器只发送重新编码的裁图。识别服务在内存中处理图片。**纠错收集默认关闭**，主动开启后才会另存符合条件的裁图和核对记录。请避开人脸与私人信息，详见[样本管理](docs/guides/access.md#纠错样本管理)。
+
+[公开照片回归](docs/experiments/2026-12-25-recognition.md)中，普通单排组 100 手有 90 手首选全部正确。另 25 手困难样本中有 7 手张数异常。请对照原图，尤其注意和牌张、赤五和漏牌。安卓真机速度和公网登录仍需现场验证。
+
+## 参与开发
+
+前端使用 Vue、TypeScript 和 Vite，后端使用 FastAPI 与 ONNX Runtime。完整检查还需要 Python 3.12、[uv](https://docs.astral.sh/uv/) 和 GNU Make。在仓库根目录运行以下命令。
 
 ```sh
 make setup
 make check
-make web
+uvx --from playwright==1.58.0 playwright install chromium
+make smoke
 ```
 
-开发页使用 [5173 端口](http://127.0.0.1:5173)。另开终端运行 `make api` 联调，模型环境变量、浏览器自动化与复测步骤见[开发指南](docs/guides/development.md)。
+- [开发与故障排查](docs/guides/development.md) · [技术架构](ARCHITECTURE.md) · [API 参考](docs/api.md) · [验收用例](docs/quality.md)
+- [贡献指南](CONTRIBUTING.md) · [提交问题](https://github.com/hktkzyx/AgariSnap/issues) · [隐私和安全](SECURITY.md) · [变更记录](CHANGELOG.md)
 
-生产版由 Docker Compose 运行，位于 `~/agarisnap-prod`。用 `~/agarisnap-prod/manage status` 查看状态，`make verify` 执行本机验收。网关仅在宿主机回环发布端口。公网设置和回退命令见[接入与运维](docs/guides/access.md)。
+## 许可证与致谢
 
-## 项目资料
+AgariSnap 的原创代码和文档采用 [MIT 许可证](LICENSE)。日麻算分使用 [@kobalab/majiang-core](https://github.com/kobalab/majiang-core)。公开牌例含根据 Jon Chan 的 Mahjong 数据集筛选和转换的标注，沿用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。
 
-- [文档导航](docs/README.md) · [开发计划](docs/plan.md) · [产品需求](docs/product.md) · [单手核对](docs/features/001-review.md)
-- [技术架构](ARCHITECTURE.md) · [识别接口](docs/api.md) · [验收用例](docs/quality.md) · [本机检查单](docs/releases/local.md)
-- [Gitflow 贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
-
-原始牌照、私有牌谱、模型权重和凭据均留在仓库外。工程名保留 `agarisnap`，工作目录保留 `mahjong-tool`。
+仓库不含原始照片或模型权重。第三方依赖、数据与模型各自适用上游许可。复现识别实验、分发模型或对外提供识别服务前，请阅读[数据来源、修改记录和模型许可说明](docs/experiments/2026-12-25-recognition.md#版本隔离与许可)。

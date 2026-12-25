@@ -9,6 +9,16 @@
 .secrets/
 .cloudflared/
 credentials.json
+.netrc
+.npmrc
+.git-credentials
+.ssh/
+id_rsa
+id_ed25519
+*.jks
+*.keystore
+*.kdbx
+*.env.local
 
 # Developer tools
 .DS_Store
@@ -34,8 +44,16 @@ playwright-report/
 /data/
 /models/
 /private/
+/backups/
+/feedback/
 **/uploads/
+agarisnap-*.json
+agarisnap-sample*.zip
+wilson.zip
 *.onnx
 *.pt
 *.pth
 *.sqlite*
+*.db
+*.db-shm
+*.db-wal

@@ -1,10 +1,10 @@
 # 贡献与分支管理
 
-本仓库采用 [Gitflow](https://nvie.com/posts/a-successful-git-branching-model/)，以 `main` 为发布分支，`develop` 为日常集成分支。M0 是工程基线，未发布任何版本。仅发布时使用 `vX.Y.Z` 标签。
+本仓库采用 [Gitflow](https://nvie.com/posts/a-successful-git-branching-model/)，以 `main` 为发布分支，`develop` 为日常集成分支。仅正式版本使用 `vX.Y.Z` 标签。提交原创代码和文档时请确认可以按 [MIT](LICENSE) 许可分发，引用第三方材料请附来源及许可。
 
 ## 首次使用
 
-本机当前仓库已有 Git Flow AVH。Git 不会传输 `.git/config` 和本地工具。新克隆的 Ubuntu 环境可使用发行版的 `git-flow` 包，在仓库内运行 `make gitflow`。脚本按已有远端分支恢复主线，并设置本仓库的分支前缀和合并偏好。未安装扩展时也可按下表使用原生 Git。
+从 [GitHub](https://github.com/hktkzyx/AgariSnap) 克隆仓库或自己的 Fork，按[开发指南](docs/guides/development.md)准备依赖。Ubuntu 环境可安装发行版的 `git-flow` 包，在仓库内运行 `make gitflow`。脚本按已有远端分支恢复主线，远端没有 `develop` 时从 `main` 创建本地分支。未安装扩展时也可按下表使用原生 Git。
 
 | 分支 | 从哪里分出 | 合并去向 |
 | --- | --- | --- |
@@ -38,4 +38,5 @@ git status --short
 
 - 使用 `feat`、`fix`、`docs`、`test` 或 `chore` 等前缀，说明改动影响。分支名和 PR 保留计划编号。
 - 运行 `make check`。涉及缓存、摄像头或支付时按[验收表](docs/quality.md)记录设备和未测范围。
-- 检查 `git diff --cached`。真实照片、私有对局、权重、API 凭据、隧道配置和本地环境均不提交。
+- 检查 `git diff --cached` 和提交邮箱。真实照片、私有对局、权重、API 凭据、隧道配置和本地环境均不提交。安全问题见[报告说明](SECURITY.md#报告问题)。
+- 安装 Gitleaks 8.28 后可运行 `gitleaks git --redact --pre-commit --staged .` 检查暂存区，运行 `gitleaks git --redact --log-opts="--all -m" .` 检查全部本地分支历史。

@@ -1,6 +1,7 @@
 [project]
 name = "agarisnap-api"
 version = "0.0.0"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115,<1",
