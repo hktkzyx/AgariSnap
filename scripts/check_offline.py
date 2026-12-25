@@ -241,12 +241,56 @@ def check_capture(browser, url):
     context.close()
 
 
-def check(url):
+class Preview(SimpleHTTPRequestHandler):
+    update = False
+
+    def do_GET(self):
+        if self.path == "/sw.js" and self.update:
+            source = (Path(self.directory) / "sw.js").read_bytes() + b"\n// Next version\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.send_header("Content-Length", str(len(source)))
+            self.end_headers()
+            self.wfile.write(source)
+        else:
+            super().do_GET()
+
+
+def check_update(browser, url):
+    context = browser.new_context()
+    try:
+        page = context.new_page()
+        page.goto(url)
+        page.wait_for_function("!!navigator.serviceWorker.controller", timeout=15000)
+        click(page, "试用示例")
+        context.set_offline(True)
+        expect(page.locator(".status")).to_contain_text("离线 · 可手输")
+        Preview.update = True
+        context.set_offline(False)
+        expect(page.locator(".notice")).to_contain_text("新版本已就绪", timeout=15000)
+        expect(page.locator(".points strong")).to_have_text("2,000")
+        assert page.evaluate("async () => !!(await navigator.serviceWorker.ready).waiting")
+        page.close()
+        page = context.new_page()
+        page.goto(url)
+        page.wait_for_function(
+            "async () => !(await navigator.serviceWorker.ready).waiting", timeout=15000
+        )
+        expect(page.locator(".notice")).to_have_count(0)
+        print("update on reconnect, no forced reload and worker handoff OK")
+    finally:
+        context.close()
+        Preview.update = False
+
+
+def check(url, *, preview=False):
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         for width in (320, 390, 1200):
             check_browser(browser, url, width)
         check_capture(browser, url)
+        if preview:
+            check_update(browser, url)
         browser.close()
         # Use Chromium's generated video feed. The camera and photo picker share the crop stage.
         camera = pw.chromium.launch(
@@ -279,11 +323,11 @@ def main():
         check("http://127.0.0.1:8080/")
         return
     dist = Path(__file__).resolve().parents[1] / "web" / "dist"
-    handler = partial(SimpleHTTPRequestHandler, directory=str(dist))
+    handler = partial(Preview, directory=str(dist))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            check(f"http://127.0.0.1:{server.server_port}/")
+            check(f"http://127.0.0.1:{server.server_port}/", preview=True)
         finally:
             server.shutdown()
 
