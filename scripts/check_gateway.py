@@ -71,7 +71,8 @@ def main():
                 try:
                     if fetch(base + "/")[0] == 401:
                         break
-                except URLError:
+                except (URLError, ConnectionResetError):
+                    # Docker may accept the connection before Caddy has bound its socket.
                     pass
                 time.sleep(0.3)
             assert fetch(base + "/")[0] == 401
