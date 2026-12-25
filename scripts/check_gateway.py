@@ -6,6 +6,7 @@ the deployed Caddy configuration, without changing the running origin or tunnel.
 
 import base64
 import json
+import os
 import secrets
 import subprocess
 import tempfile
@@ -19,8 +20,10 @@ def docker(*args, stdin=None):
     return subprocess.check_output(["docker", *args], input=stdin, text=True).strip()
 
 
-def fetch(url, credential=None, post=False):
+def fetch(url, credential=None, post=False, host=None):
     request = Request(url, data=b"" if post else None)
+    if host:
+        request.add_header("Host", host)
     if credential:
         request.add_header("Authorization", "Basic " + credential)
     try:
@@ -32,6 +35,19 @@ def fetch(url, credential=None, post=False):
 
 def main():
     compose = (Path.home() / "agarisnap-prod/current/compose.yaml").resolve()
+    # Simulate the Host forwarded by the tunnel, without sending credentials or photos.
+    host = os.environ.get("AGARISNAP_TEST_HOST", "localhost")
+    origin = "http://" + docker(
+        "compose", "-p", "agarisnap", "-f", str(compose), "port", "web", "80"
+    )
+    assert origin.startswith("http://127.0.0.1:")
+    assert fetch(origin + "/", host=host)[0] == 200
+    status, health = fetch(origin + "/api/health", host=host)
+    assert status == 200 and json.loads(health)["recognition_ready"]
+    assert fetch(origin + "/api/recognize", post=True, host=host)[0] == 415
+    assert fetch(origin + "/", host=host + ".invalid")[0] == 403
+    assert fetch(origin + "/api/health", host="outside.invalid")[0] == 403
+    print("Gateway accepts", host, "and rejects unrelated hosts")
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / "access.caddy"
         secret = secrets.token_hex(24)
