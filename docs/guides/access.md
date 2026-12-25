@@ -12,7 +12,7 @@ readlink current
 readlink previous
 ```
 
-应得到 `{"status":"ok","recognition_ready":true}`。本机回环入口供可信本地进程直接使用，无登录密码。默认仅接受 Host 为 `127.0.0.1` 或 `localhost`。Host 限制不能取代身份认证。可在客户机执行 `ssh -N -L 8225:127.0.0.1:8225 用户名@服务器`，再在客户机浏览器打开 [http://127.0.0.1:8225/](http://127.0.0.1:8225/)。
+应得到 `{"status":"ok","recognition_ready":true}`。本机回环入口供可信本地进程直接使用，无登录密码。网关接受 `127.0.0.1`、`localhost` 和本机配置明确列出的域名。Host 限制不能取代身份认证。可在客户机执行 `ssh -N -L 8225:127.0.0.1:8225 用户名@服务器`，再在客户机浏览器打开 [http://127.0.0.1:8225/](http://127.0.0.1:8225/)。
 
 ### 从旧端口迁移牌局
 
@@ -50,7 +50,20 @@ cd ~/agarisnap-prod
 
 创建并关联一条 **Allow** 策略，在 **Include → Emails** 里逐个填允许访问的邮箱。选择已有身份提供商，或在 **Zero Trust → Integrations → Identity providers** 添加 [One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) 并在该应用启用邮箱验证码。保存[自托管应用](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)。避免对这个主机名或 API 配置 Bypass。
 
-### 2. 给现有隧道添加路由
+### 2. 允许该站点的主机名
+
+隧道默认保留浏览器发来的 Host。将 [access.caddy](../../deploy/access.caddy) 复制到 `~/agarisnap-prod/access.caddy`，已有文件时直接编辑。在 `@outside not host` 行末追加实际域名，保留原来的回环地址和拒绝规则。只添加已受 Access 保护的完整域名。
+
+```caddyfile
+@outside not host 127.0.0.1 localhost agari.example.com
+handle @outside {
+    respond 403
+}
+```
+
+在仓库内执行 `make deploy` 后，用 `AGARISNAP_TEST_HOST=agari.example.com make verify` 模拟隧道传入的 Host，验证网站、API 和陌生域名拒绝。部署时依次优先使用 `AGARISNAP_ACCESS` 指定的文件、`~/agarisnap-prod/access.caddy`、仓库默认文件。每版都有独立快照，回退到旧版时会恢复旧规则。
+
+### 3. 给现有隧道添加路由
 
 进入 **Networking → Tunnels**，选择连接本机的 Healthy 隧道，打开 **Routes → Add route → Published application**。按[路由说明](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)和[源站参数](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/)填写后保存。
 
@@ -58,12 +71,12 @@ cd ~/agarisnap-prod
 | --- | --- |
 | Subdomain / Domain | `agari` / `example.com`，与 Access 应用一致 |
 | Path | 留空 |
-| Service URL | `http://127.0.0.1:8225`。分开填写时选 HTTP，地址填 `127.0.0.1:8225` |
-| Additional application settings → HTTP → HTTP Host Header | **`127.0.0.1`**，不含端口和协议 |
+| Service URL | `http://localhost:8225`。分开填写时选 HTTP，地址填 `localhost:8225` |
+| Additional application settings → HTTP → HTTP Host Header | 留空，网关按上一步的域名放行 |
 | Protect with Access | 开启并选择刚建的应用。若要求填写 AUD，使用该应用的 Audience 标签 |
 
-### 3. 验收与排查
+### 4. 验收与排查
 
 1. 用手机移动网络，在无痕窗口分别打开 `https://agari.example.com/` 和 `https://agari.example.com/api/health`。未登录时两者都应要求认证或拒绝访问。若能直接读到健康状态，先停用该路由，检查 Access 的主机名、路径和策略。
-2. 用授权邮箱登录，再查健康接口的 `recognition_ready` 为 `true`，回首页允许摄像头权限并试拍。公网地址使用 HTTPS，无需加端口。登录后仍返回 403 时先检查 **HTTP Host Header**、Access 允许名单和应用关联。出现 502 时先在宿主机检查本机健康接口和隧道目标地址。
+2. 用授权账号登录，再查健康接口的 `recognition_ready` 为 `true`，回首页允许摄像头权限并试拍。公网地址使用 HTTPS，无需加端口。遇到 403 时，在宿主机执行 `curl -i -H 'Host: agari.example.com' http://localhost:8225/api/health`。返回 403 则核对 `~/agarisnap-prod/current/access.caddy`，返回 200 则检查 Access 登录与策略、隧道路由和 Cloudflare 安全事件。出现 502 时先检查本机健康接口和隧道目标地址。
 3. 裁图将经过公网代理。避免缓存 API、登录跳转和记录图片请求体。断网时已缓存的手输和账本仍可访问，手机需做好锁屏保护。下线时仅移除本应用路由，保留 Access 策略和同隧道其他服务。
