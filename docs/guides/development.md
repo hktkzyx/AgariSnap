@@ -1,36 +1,41 @@
 # 本地开发与验证
 
-## 跑通算分示例
+## 开发
 
-推荐 Ubuntu 24.04、Node.js 22.12 以上的 22 系列或 24 系列、npm、Python 3.12、[uv](https://docs.astral.sh/uv/) 和 GNU Make。项目保持前后端独立锁文件。
+在仓库根目录执行 `make setup`。需要 Node.js 22.12 以上的 22 系列或 24 系列、npm、Python 3.12、[uv](https://docs.astral.sh/uv/) 和 GNU Make。
 
 ```sh
-make setup
 make check
 make web
 ```
 
-1. 打开 [http://127.0.0.1:5173](http://127.0.0.1:5173)。默认和二万，平和、断幺九，2000 点。
-2. 选三万，确认只有断幺九，1 番 40 符，1300 点。选回二万应恢复原来结果。
-3. 如需联调，在另一个终端运行 `make api`，然后执行 `curl -i http://127.0.0.1:5173/api/health`。预期见[接口参考](../api.md)。后端单独监听 `127.0.0.1:8000`。
+另开终端启动 API。已有本机部署时可只读复用模型。
 
-以上均为开发机地址。远程服务器上的回环地址只供本机访问。若在电脑上调试远端开发页，可以在本地电脑执行 `ssh -N -L 5173:127.0.0.1:5173 用户名@服务器`，端口转发结束后关闭 SSH 会话。手机访问生产站点使用[受控的 HTTPS 入口](access.md)。
+```sh
+export AGARISNAP_MODEL="$HOME/agarisnap-prod/current/models/mahjong.onnx"
+export AGARISNAP_REVIEW="$HOME/agarisnap-prod/current/models/review.onnx"
+make api
+```
 
-## 验证离线版
+访问 [开发页](http://127.0.0.1:5173/)，请求由 Vite 转到回环 8000。未设置模型路径时健康检查仍可用，识别返回 503。单手、手动牌桌与账本恢复均不依赖 API。开发时不注册 Service Worker。
 
-`make preview` 构建生产资源并在 [4173 端口](http://127.0.0.1:4173) 预览。首次联网访问待 Service Worker 激活后断网刷新，重复上述算分步骤。Vite 开发模式不缓存，切换端口时浏览器视为不同源。
+## 手动验证
 
-已配好 Playwright Chromium 后，`make smoke` 会在随机回环端口检查 320、390 和 1200 像素宽度、离线重载、切换和牌张以及 API 不被缓存。缺浏览器时使用 `uvx --from playwright==1.58.0 playwright install chromium`。该检查使用模拟视口，实际摄像头、弱网和安卓冷启动仍要真机验收。
+1. 进入「单手算分」，依次点二三四万、四五六八八筒、三四五六七八索。点第一张二万设为和牌张，选东为表指示牌，南家荣和西家。应为 2 番 30 符 2,000 点。改和第二张三万，变为 1 番 40 符 1,300 点。
+2. 从相册导入实图，拖出单排矩形，点「上传裁图识别」。点问号查看局部，选候选或手动替换。吃碰杠在单独弹层录入，按鸣牌顺序输入，首张为他家打出的牌。和牌张只指定一次，副露不要重复放在手牌中。
+3. 开四人半庄，确认一笔立直、一次流局或和牌，刷新恢复。导出，撤销后再导入，核对四家和供托。试导入损坏文件，当前账本应不变。
+4. `make preview` 仅在回环 4173 提供生产前端，验证缓存请使用该地址或实际部署地址。每个源的账本和缓存独立。页面显示离线就绪后关页断网重开。
 
-## 常用入口
+## 自动化
 
-| 命令或文件 | 用途 |
+| 命令 | 内容 |
 | --- | --- |
-| `make docs` | 检查本地 Markdown 文件链接及代码块闭合，不联网 |
-| `make check` | 文档、后端静态检查与测试、前端测试、类型检查及生产构建 |
-| `make gitflow` | 新克隆后写入本仓库分支配置，详见[贡献指南](../../CONTRIBUTING.md) |
-| [算分示例](../../web/src/example.ts) | 日麻引擎的两个输入，不接收通用手牌 |
-| [PWA 配置](../../web/vite.config.ts) | 缓存应用资源，仅允许根页面离线导航回退 |
-| [健康检查](../../api/main.py) | 独立 FastAPI 进程，尚未加载模型 |
+| `make check` | Markdown 链接、Ruff、API 测试、Vitest、类型检查和生产构建 |
+| `make smoke` | 临时回环端口，320、390、1200 像素，断网冷启动、完整模拟半庄、导入和支付、模拟相机、F001 分歧与错误恢复 |
+| `make deploy` | 构建校验并部署到当前用户目录，首次部署先按[部署说明](access.md)指定模型 |
+| `make verify` | 对本机 8080 重跑浏览器测试，并用另一个回环端口临时启用 Caddy 登录挑战。使用独立测试浏览器和临时身份 |
+| `make gitflow` | 新克隆后设置项目分支配置，见[贡献指南](../../CONTRIBUTING.md) |
 
-修改依赖后分别用 `npm --prefix web install` 和 `uv lock --directory api` 更新相应锁文件。Workbox 的间接依赖 glob 通过 npm overrides 固定在已通过构建和离线检查的版本范围。升级时一并复查 `npm --prefix web audit` 和 `make smoke`。
+浏览器测试使用 Playwright 1.58.0，缺 Chromium 时运行 `uvx --from playwright==1.58.0 playwright install chromium`。测试中的模拟视频源只验证交互与释放摄像头，实拍图像通过真实识别接口验证，见[测量方法](../experiments/2026-12-25-recognition.md)。
+
+前端和 API 各有锁文件。更改依赖后分别运行 `npm --prefix web install` 和 `uv lock --directory api`。新增规则时同步[算分回归](../../web/src/scoring.test.ts)与[账本回归](../../web/src/match.test.ts)。

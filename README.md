@@ -1,22 +1,20 @@
 # 一拍即和 · AgariSnap
 
-给四人日麻牌桌上的记分人用。目标是拿一台安卓手机拍下和牌，快速核对几张可疑的牌，算清每家收付，最后结算整场 PT。
+一台手机记录四人日麻。可以拍一排手牌、核对错牌和查看支付，也可以直接点牌。四人牌桌会记录立直、和牌、流局和终局 PT。
 
-“一拍即和”借用“一拍即合”的读音。Agari 指和牌，Snap 指随手拍下的照片。工程名用 `agarisnap`，保留现有工作目录 `mahjong-tool`。
+## 开始使用
 
-## 现在能用什么
+本机部署入口为 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。相机需要浏览器授权，首次联网加载到「离线已就绪」后可以断网重开、手输和记账。
 
-当前为 **M0 开发基线**。网页内置一手门清牌，选择荣和二万或三万，日麻引擎会重新计算役种、番符和点数。生产构建首次缓存完成后，可以断网重开这个示例。后端只有健康检查。
+- **单手算分**　点「试用示例」查看 2,000 点的手牌。点第二张三万，再点「设为和牌张」，预览会变为 1,300 点。
+- **拍照核对**　只框选一排手牌。点有问号的牌看局部和候选，点候选确认，或从牌库替换。13 张可用「补和牌张」单独补入。表指示牌选翻开的那张，箭头后才是实际宝牌。
+- **四人牌局**　按行牌顺序开桌。立直成立时记一次，和牌时选赢家。复数荣和用「另一家荣和」。核对四家净收付后确认入账。账本只在当前浏览器保存，换设备、换域名或清理数据前请导出。
 
-| 进度 | 能力 |
-| --- | --- |
-| 已验证 | 两种和牌张的真实算分、PWA 离线重载、API 健康检查 |
-| 下一步 | 完整手牌编辑器、拍照识别、逐张纠错及支付预览 |
-| 后续 | 四家账本、流局、终局 PT、导出恢复与真机验收 |
+最新[公开实图报告](docs/experiments/2026-12-25-recognition.md)中主组 100 手首选全对 90 手，另有 25 手困难样本。识别结果须对照原图。真实安卓机的拍照速度、相机权限与公网登录仍待现场验证。
 
-## 本地启动
+## 开发和部署
 
-需要 Node.js 22.12+（22 或 24 系列）、npm、Python 3.12、uv 和 Make。在仓库根目录运行以下命令。
+需要 Node.js 22.12+（22 或 24 系列）、npm、Python 3.12、uv 和 Make。
 
 ```sh
 make setup
@@ -24,13 +22,14 @@ make check
 make web
 ```
 
-访问 [本机开发页](http://127.0.0.1:5173)。算分演示在浏览器里执行。需要调试后端时，在另一个终端运行 `make api`，通过开发页同源的 `/api/health` 查看服务状态。请用 `make preview` 验证离线缓存，开发模式不注册 Service Worker。
+开发页使用 [5173 端口](http://127.0.0.1:5173)。另开终端运行 `make api` 联调，模型环境变量、浏览器自动化与复测步骤见[开发指南](docs/guides/development.md)。
 
-## 在哪里继续
+生产版由 Docker Compose 运行，位于 `~/agarisnap-prod`。用 `~/agarisnap-prod/manage status` 查看状态，`make verify` 执行本机验收。网关仅在宿主机回环发布端口。公网设置和回退命令见[接入与运维](docs/guides/access.md)。
 
-- [文档导航与模板](docs/README.md) · [开发计划与任务编号](docs/plan.md)
-- [产品需求](docs/product.md) · [首个功能规格](docs/features/001-review.md) · [验收用例](docs/quality.md)
-- [技术架构和实测](ARCHITECTURE.md) · [识别接口](docs/api.md) · [本机安全接入](docs/guides/access.md)
-- [本地验证](docs/guides/development.md) · [Gitflow 贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
+## 项目资料
 
-日常开发从 `develop` 拉出 `feature/*`。`main` 保留初始化基线及后续发布记录。原始牌照、私有牌谱、模型权重和凭据放在仓库之外。
+- [文档导航](docs/README.md) · [开发计划](docs/plan.md) · [产品需求](docs/product.md) · [单手核对](docs/features/001-review.md)
+- [技术架构](ARCHITECTURE.md) · [识别接口](docs/api.md) · [验收用例](docs/quality.md) · [本机检查单](docs/releases/local.md)
+- [Gitflow 贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
+
+原始牌照、私有牌谱、模型权重和凭据均留在仓库外。工程名保留 `agarisnap`，工作目录保留 `mahjong-tool`。
