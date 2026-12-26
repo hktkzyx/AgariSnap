@@ -17,6 +17,17 @@ describe('四家账本', () => {
     expect(state(drawn(b, 1,2,3)).points).toEqual([25000,25000,25000,25000])
     expect(state(drawn(b, 0,1,2,3)).points).toEqual(state(b).points)
   })
+  it('逐局明细按局开始时的本场数标记，手动结算不带下一局局名', () => {
+    const b = act(table(), { type: 'abort' })
+    const win = act(b, { type: 'win', hands: [{ ...sample(), honba: 1 }] })
+    const end = act(win, { type: 'end' })
+    expect(replay(end).lines.map(line => line.label)).toEqual([
+      '东一局 · 0 本场 · 途中流局 · 连庄',
+      '东一局 · 1 本场 · 玩家二 荣和 · 玩家三放铳',
+      '终局结算',
+    ])
+    expect(state(act(end, { type: 'undo' }))).toEqual(state(win))
+  })
   it('G02 返点、头名奖励、顺位马、同分、取整', () => {
     const c = defaults()
     expect(ranking([40000,30000,20000,10000], c).map(x => x.pt)).toEqual([50,10,-20,-40])

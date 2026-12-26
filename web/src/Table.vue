@@ -26,6 +26,15 @@ const log = computed(() => active.value && logFor(active.value))
 const state = computed(() => log.value?.state)
 const error = ref('')
 const visible = ref(100)
+const history = computed(() => {
+  const lines = log.value?.lines ?? []
+  const last = lines.at(-1)
+  // A manual settlement stays in the ledger for undo, outside the paginated records.
+  const settlement = last?.entry.type === 'end' ? last : undefined
+  const count = lines.length - (settlement ? 1 : 0)
+  const start = Math.max(0, count - visible.value)
+  return { settlement, records: lines.slice(start, count).reverse(), hasMore: start > 0 }
+})
 const modal = ref<''|'new'|'riichi'|'win'|'draw'|'confirm'|'resume'>('')
 const who = ref(0)
 const tenpai = ref<number[]>([])
@@ -124,6 +133,7 @@ function cancelPicker() {
             <b>{{config.ties==='share' && state.points.filter(p=>p===row.points).length>1?'并列':''}}{{ row.rank }}　{{ config.names[row.who] }}</b><span>{{ row.points.toLocaleString('en-US') }}</span>
             <strong :class="row.pt<0?'negative':'positive'">{{ format(row.pt) }} PT</strong>
           </div>
+          <p v-if="history.settlement?.before.sticks">剩余 {{ history.settlement.before.sticks }} 根供托已归 {{ config.names[history.settlement.delta.findIndex(v => v > 0)] }}。</p>
         </div>
         <template v-else>
           <div class="players">
@@ -150,7 +160,7 @@ function cancelPicker() {
           <button v-if="game===current" class="primary" @click="emit('resume')">回到本桌</button>
           <button v-else class="primary" @click="otherLive?modal='resume':commit(game)">继续本场</button>
         </template>
-        <p v-if="state.finished && config.rounds && log.lines.at(-1)?.entry.type==='end'">本场提前终局，战绩中可勾选包含提前终局。</p>
+        <p v-if="config.rounds && history.settlement">本场提前终局，战绩中可勾选包含提前终局。</p>
         <details>
           <summary>本桌规则</summary>
           <p>{{ presetName(config) }}计分 · {{ config.start }} 起 · {{ config.target }} 返 · 头名奖励 {{ config.oka }} · 顺位马 {{ config.uma.join(' / ') }}</p>
@@ -169,9 +179,9 @@ function cancelPicker() {
         <div class="line"><h2>逐局明细</h2>
           <button v-if="!game.voided && (!past||state.finished)" :disabled="!log.lines.length" class="link"
             @click="prepare({type:'undo'})">{{ state.finished?'更正结算':'撤销上一笔' }}</button></div>
-        <p v-if="!log.lines.length">立直时先扣 1,000 点。点击和牌者录入手牌，核对收付后再记分。</p>
-        <Record v-for="line of log.lines.slice(-visible).reverse()" :key="line.id" :line="line" :names="config.names" />
-        <button v-if="log.lines.length > visible" @click="visible+=100">显示更早记录</button>
+        <p v-if="!history.records.length">{{ state.finished ? '本场没有逐局记录。' : '立直时先扣 1,000 点。点击和牌者录入手牌，核对收付后再记分。' }}</p>
+        <Record v-for="line of history.records" :key="line.id" :line="line" :names="config.names" />
+        <button v-if="history.hasMore" @click="visible+=100">显示更早记录</button>
       </section>
     </div>
     <div v-else class="panel narrow">
@@ -199,7 +209,8 @@ function cancelPicker() {
       <div v-for="(v,i) of delta" :key="i" class="line">
         <b>{{ config.names[i] }}</b><span>{{ format(v) }}　→　{{ nextState.points[i] }}</span>
       </div>
-      <p>确认后 · {{ nextState.finished ? '终局' : roundLabel(nextState) }} · {{ nextState.honba }} 本场 · {{ nextState.sticks }} 供托</p>
+      <p v-if="nextState.finished">确认后将结算并存入历史。</p>
+      <p v-else>确认后 · {{ roundLabel(nextState) }} · {{ nextState.honba }} 本场 · {{ nextState.sticks }} 供托</p>
       <button class="wide primary" :disabled="busy" @click="commit(changeBook(game,pending))">确认入账</button>
     </template>
     <template v-if="modal==='resume' && game">

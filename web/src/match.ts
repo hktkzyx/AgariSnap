@@ -228,7 +228,8 @@ function step(before: State, c: Config, e: Entry): RecordLine {
   }
   requireValid(s.points.reduce((sum,p) => sum + p, s.sticks * 1000) === c.start * 4, '点数不守恒')
   if (c.rounds !== 0) requireValid(countOK(s.honba,99) && countOK(s.sticks,99), '本场、供托超过 99')
-  return { id: e.id, label: roundLabel(before) + ' · ' + label, before, after:s, entry:e, wins,
+  if (e.type !== 'end') label = `${roundLabel(before)} · ${before.honba} 本场 · ${label}`
+  return { id: e.id, label, before, after:s, entry:e, wins,
     delta: s.points.map((p,i) => p - before.points[i]) }
 }
 

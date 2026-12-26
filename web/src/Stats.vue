@@ -142,7 +142,7 @@ function choose(next:string) {
     <Modal v-if="selected" :title="selected.name" @close="selected=undefined">
       <p>{{row?.name}} · {{selected.list.length}} 局</p>
       <div v-for="h in selected.list.slice(0,limit)" :key="h.game.book.id+':'+h.line.id">
-        <small>{{gameName(h.game)}} · {{h.line.before.honba}} 本场</small>
+        <small>{{gameName(h.game)}}</small>
         <Record :line="h.line" :names="h.game.book.config.names"/>
       </div>
       <button v-if="limit<selected.list.length" @click="limit+=50">显示更多</button>
