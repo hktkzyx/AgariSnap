@@ -13,33 +13,31 @@ export interface Feedback {
 // The rack changes order as the user edits it. The original detection IDs never move.
 export class Corrections {
   private sources: (number | 'added' | undefined)[]
-  private changes = new Map<number, Tile | null>()
+  private changes = new Map<number, Edit>()
 
   constructor(private reply: Reply, private image: Blob, private consent: string) {
     this.sources = reply.tiles.map((_,index) => index)
   }
   replace(pos: number, tile: Tile) {
-    const id = this.sources[pos]
-    if (typeof id === 'number') this.changes.set(id,tile)
+    const index = this.sources[pos]
+    if (typeof index !== 'number') return
+    // Classify the user's choice against the original reading before the editor clears its flag.
+    const reading = this.reply.tiles[index]
+    if (tile !== reading.candidates[0].tile) this.changes.set(index,{kind:'replace',index,tile})
+    else if (reading.flags.length) this.changes.set(index,{kind:'confirm',index,tile})
+    else this.changes.delete(index)
   }
   insert(pos: number, manual: boolean) {
     this.sources.splice(pos,0,manual ? undefined : 'added')
   }
   remove(pos: number, toMeld: boolean) {
-    const [id] = this.sources.splice(pos,1)
+    const [index] = this.sources.splice(pos,1)
     // Moving a tile detaches its rack position, but keeps any review of the original box.
-    if (typeof id === 'number' && !toMeld) this.changes.set(id,null)
+    if (typeof index === 'number' && !toMeld) this.changes.set(index,{kind:'remove',index})
   }
   finish(tiles: Face[], win: number | null): Feedback | undefined {
     if (tiles.length !== this.sources.length) return
-    const edits: Edit[] = []
-    this.reply.tiles.forEach((reading,index) => {
-      const tile = this.changes.get(index)
-      if (tile === undefined) return
-      if (tile === null) edits.push({kind:'remove',index})
-      else if (tile !== reading.candidates[0].tile) edits.push({kind:'replace',index,tile})
-      else if (reading.flags.length) edits.push({kind:'confirm',index,tile})
-    })
+    const edits = [...this.changes.values()].sort((a,b) => a.index-b.index)
     this.sources.forEach((source,i) => {
       const tile = tiles[i]
       if (source !== 'added' || i === win || tile === 'unknown') return
