@@ -37,6 +37,12 @@ const active = computed(() => {
   const item = picked.value === undefined ? undefined : readings.value[picked.value]
   return item?.candidates.length ? item : undefined
 })
+const confirmTile = computed(() => {
+  const item = active.value
+  if (!item?.flags.length || insert.value) return
+  const tile = item.candidates[0].tile
+  if (tile !== 'unknown') return tile
+})
 const flags = computed(() => readings.value.flatMap((t,i) => t?.flags.length ? [i] : []))
 const openHand = computed(() => h.melds.some(m => m.kind !== 'closedKan'))
 const situational = computed(() => {
@@ -199,7 +205,7 @@ function jump() {
           <template v-else>第 {{ picked+1 }} 张 · {{ label(h.tiles[picked]) }} · {{ insert ? '选择要插入的牌' : '点牌库替换' }}</template>
         </div>
       </div>
-      <div class="alert" v-if="flags.length">第 {{ flags.map(i => i+1).join('、') }} 张有分歧或置信度低，请逐张核对</div>
+      <div class="alert" v-if="flags.length">第 {{ flags.map(i => i+1).join('、') }} 张有分歧或置信度低，点带问号的牌逐张核对</div>
       <div class="selection" v-if="picked !== undefined">
         <div class="wrap" v-if="active && photo">
           <div class="zoom" :style="zoom" aria-label="局部放大"></div>
@@ -210,7 +216,8 @@ function jump() {
           </template>
         </div>
         <div class="wrap">
-          <button class="primary" @click="setWin">设为和牌张</button>
+          <button v-if="confirmTile" class="primary" @click="put(confirmTile)">识别正确</button>
+          <button :class="{ primary: !confirmTile }" @click="setWin">设为和牌张</button>
           <button v-if="groups?.canPick" @click="groups.openPicked()">转为吃碰杠</button>
           <button v-if="rules.red && isFive(h.tiles[picked])" @click="toggleRed">切换赤五</button>
           <button v-if="h.tiles.length < target" :aria-pressed="insert" @click="insert=!insert">前插</button>
@@ -287,7 +294,7 @@ function jump() {
         <button v-if="preview.issue" class="prompt" @click="jump">{{ preview.issue.message }} <span>↑</span></button>
         <template v-else>
           <Result :hand="h" :result="preview.result" :names="names" />
-          <p v-if="flags.length" class="alert">仍有 {{ flags.length }} 张待核对。点带问号的牌，从候选或牌库中确认。</p>
+          <p v-if="flags.length" class="alert">仍有 {{ flags.length }} 张待核对。点带问号的牌，选「识别正确」或从候选、牌库中改牌。</p>
           <div class="wrap" v-if="initial">
             <button v-if="canAdd && h.method==='ron'" :disabled="!!flags.length" @click="submit(true)">＋ 另一家荣和</button>
             <button class="primary grow" :disabled="!!flags.length" @click="submit(false)">核对入账</button>

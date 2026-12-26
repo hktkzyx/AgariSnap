@@ -27,10 +27,8 @@ export class Corrections {
   }
   remove(pos: number, toMeld: boolean) {
     const [id] = this.sources.splice(pos,1)
-    if (typeof id !== 'number') return
-    // A meld can be edited and put back in a different order. Drop that association.
-    if (toMeld) this.changes.delete(id)
-    else this.changes.set(id,null)
+    // Moving a tile detaches its rack position, but keeps any review of the original box.
+    if (typeof id === 'number' && !toMeld) this.changes.set(id,null)
   }
   finish(tiles: Face[], win: number | null): Feedback | undefined {
     if (tiles.length !== this.sources.length) return

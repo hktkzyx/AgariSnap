@@ -92,6 +92,21 @@ def test_save_retry_export_and_delete(client, sample, tmp_path, caplog):
     assert b"example-1" not in run("list").stdout
 
 
+@pytest.mark.parametrize("flag", ["low_confidence", "disagreement"])
+def test_confirmation_only_requires_flag_and_saves_original_box(client, sample, tmp_path, flag):
+    sample["edits"] = [{"kind": "confirm", "index": 0, "tile": "8p"}]
+    sample["tiles"][0]["flags"] = []
+    assert post(client, sample).status_code == 422
+    assert not list(tmp_path.iterdir())
+
+    sample["tiles"][0]["flags"] = [flag]
+    assert post(client, sample).json() == {"status": "saved"}
+    assert post(client, sample).json() == {"status": "duplicate"}
+    with ZipFile(BytesIO(run("export", sample["request_id"]).stdout)) as z:
+        assert json.loads(z.read("example-1/sample.json")) == sample
+        assert "example-1/tile_0.png" in z.namelist()
+
+
 def test_invalid_samples_are_never_stored(client, sample, tmp_path):
     assert post(client, sample, b"not-jpeg").status_code == 415
     assert post(client, sample, jpg(2401)).status_code == 413

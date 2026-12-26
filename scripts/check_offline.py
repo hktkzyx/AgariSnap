@@ -657,10 +657,10 @@ def check_feedback(page, upload, *, pages=False):
         toggle.set_checked(on)
         click(dialog, "完成")
 
-    def review(loser=None, shared=False):
+    def review(loser=None, shared=False, *, decision="候选七筒"):
         upload()
         click(page, "第9张八筒")
-        click(page, "候选七筒")
+        click(page, decision)
         click(page, "＋ 补和牌张")
         click(page, "八筒")
         if not shared:
@@ -678,21 +678,39 @@ def check_feedback(page, upload, *, pages=False):
     review()
     click(page, "完成，下一手")
     enable(True)
-    review()
+    review(decision="识别正确")
     click(page, "移除照片")
     click(page, "完成，下一手")
-    review()
+    # Neither opening a flagged tile nor reselecting an unflagged tile is a confirmation.
+    review(decision="取消")
+    click(page, "完成，下一手")
+    page.evaluate("window.mode='clean'")
+    review(decision="候选八筒")
+    click(page, "完成，下一手")
+    page.evaluate("window.mode='ok'")
+    review(decision="识别正确")
+    expect(page.locator(".rack-tiles .flagged")).to_have_count(0)
+    expect(button(page, "第9张八筒")).to_be_visible()
     assert page.evaluate("feedback.length") == 0
+    click(page, "完成，下一手")
+    expect(status).to_have_text("已保存「识别正确」反馈")
+    [confirmed] = page.evaluate("feedback")
+    assert confirmed["jpeg"] and confirmed["customHeader"] is (not pages)
+    confirmation = [{"kind": "confirm", "index": 8, "tile": "8p"}]
+    assert confirmed["sample"]["edits"] == confirmation
+    assert confirmed["sample"]["tiles"][8]["flags"] == ["disagreement"]
+
+    review()
     page.context.set_offline(True)
     expect(page.locator(".status")).to_contain_text("离线")
     click(page, "完成，下一手")
     expect(status).to_have_text("等待联网")
-    assert page.evaluate("feedback.length") == 0
+    assert page.evaluate("feedback.length") == 1
     page.context.set_offline(False)
     expect(status).to_have_text("纠错样本已保存")
-    [first] = page.evaluate("feedback")
-    assert first["jpeg"] and first["customHeader"] is (not pages)
-    sample = first["sample"]
+    [_, corrected] = page.evaluate("feedback")
+    assert corrected["jpeg"] and corrected["customHeader"] is (not pages)
+    sample = corrected["sample"]
     assert set(sample) == {"request_id", "model_version", "tiles", "edits", "schema_version"}
     assert sample["edits"] == [{"kind": "replace", "index": 8, "tile": "7p"}]
     assert sample["tiles"][8]["flags"] == ["disagreement"]
@@ -710,7 +728,7 @@ def check_feedback(page, upload, *, pages=False):
     click(page, "‹ 返回")
     click(page, "开始牌局")
     click(page, "玩家二和牌")
-    review("玩家三")
+    review("玩家三", decision="识别正确")
     click(page, "核对入账")
     click(dialog, "关闭")
     click(page, "＋ 另一家荣和")
@@ -718,12 +736,12 @@ def check_feedback(page, upload, *, pages=False):
     review(shared=True)
     click(page, "核对入账")
     expect(page.get_by_role("alert")).to_contain_text("合并和牌后")
-    assert page.evaluate("feedback.length") == 1
+    assert page.evaluate("feedback.length") == 2
     page.evaluate("window.mode='second'")
     review(shared=True)
     click(page, "核对入账")
     expect(button(dialog, "确认入账")).to_be_visible()
-    assert page.evaluate("feedback.length") == 1
+    assert page.evaluate("feedback.length") == 2
     page.evaluate("window.rejectFeedback = true")
     click(dialog, "确认入账")
     expect(page.locator(".record")).to_have_count(1)
@@ -739,11 +757,14 @@ def check_feedback(page, upload, *, pages=False):
     click(dialog, "重试上传")
     expect(dialog).to_contain_text("待上传 0 手")
     sent = page.evaluate("feedback")
-    assert len({item["sample"]["request_id"] for item in sent}) == 3
-    assert any(item["customHeader"] for item in sent[1:])  # an API without a negotiated form mode
+    assert len({item["sample"]["request_id"] for item in sent}) == 4
+    assert [item["sample"]["edits"] for item in sent[2:]].count(confirmation) == 1
+    assert any(item["customHeader"] for item in sent[2:])  # an API without a negotiated form mode
     click(dialog, "完成")
     enable(False)
-    print("opt-in feedback, partial review, cancellation, offline retry and multiple winners OK")
+    print(
+        "opt-in confirmations and corrections, cancellation, offline retry and multiple winners OK"
+    )
     if pages:
         enable(True)
         review()
@@ -763,7 +784,7 @@ def check_feedback(page, upload, *, pages=False):
         click(page, "纠错收集 · 已开启")
         expect(dialog).to_contain_text("待上传 0 手")
         click(dialog, "完成")
-        assert page.evaluate("feedback.length === 3 && !window.wrongTarget")
+        assert page.evaluate("feedback.length === 4 && !window.wrongTarget")
         enable(False)
         click(page, "识别服务设置")
         click(dialog, "移除服务")
@@ -866,7 +887,7 @@ def check_capture(browser, url, *, pages=False):
         const tiles=faces.map((tile,i)=>({
           box:[i/13,0,(i+1)/13,1],
           candidates:[{tile,score:.62},...(i===8?[{tile:'7p',score:.58}]:[])],
-          flags:i===8?['disagreement']:[]
+          flags:i===8 && window.mode!=='clean'?['disagreement']:[]
         }))
         const headers=pages && window.mode!=='second'
           ? {'AgariSnap-Feedback-Mode':'trusted-origin'} : {}
@@ -916,6 +937,7 @@ def check_capture(browser, url, *, pages=False):
     click(page, "移除照片")
     expect(page.locator(".rack-tiles .flagged")).to_have_count(1)
     click(page, "第9张八筒")
+    expect(button(page, "识别正确")).to_have_count(0)
     click(page, "七筒")
     expect(page.locator(".rack-tiles .flagged")).to_have_count(0)
     click(page, "＋ 补和牌张")
@@ -926,11 +948,17 @@ def check_capture(browser, url, *, pages=False):
     upload()
     expect(page.locator(".rack-tiles .flagged")).to_have_count(1)
     click(page, "第1张二筒")
+    expect(button(page, "识别正确")).to_have_count(0)
     click(page, "转为吃碰杠")
     click(page.get_by_role("dialog"), "确定")
     expect(page.locator(".rack-tiles .flagged")).to_have_attribute("aria-label", "第6张八筒")
     click(page, "第6张八筒")
     expect(button(page, "候选七筒")).to_be_visible()
+    click(page, "前插")
+    expect(button(page, "识别正确")).to_have_count(0)
+    click(page, "前插")
+    click(page, "识别正确")
+    expect(page.locator(".rack-tiles .flagged")).to_have_count(0)
     click(page, "清空")
     expect(page.locator(".original img")).to_have_count(0)
     print(

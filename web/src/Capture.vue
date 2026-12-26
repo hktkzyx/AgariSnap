@@ -264,8 +264,12 @@ function submit() {
           <button @click="rotate">旋转</button><button @click="crop = [0,0,1,1]">全图</button>
           <button class="primary" @click="submit">上传裁图识别</button>
         </div>
-        <small v-if="isPages">框内画面将发送至 <b>{{ service?.base }}</b>，识别成功会替换手牌。{{ feedbackConsent ? '已开启纠错收集，完成核对后会另传符合条件的裁图和标注。' : '对方决定是否保留图片。' }}</small>
-        <small v-else>只上传框内画面，识别成功会替换手牌。{{ feedbackConsent ? '已开启纠错收集，完成核对后会保存有纠错记录的裁图。' : '服务端不保留图片。' }}</small>
+        <small>
+          <template v-if="isPages">框内画面将发送至 <b>{{ service?.base }}</b>，</template>
+          <template v-else>只上传框内画面，</template>识别成功会替换手牌。
+          <template v-if="feedbackConsent">已开启纠错收集。仅在纠错或确认存疑牌后，完成本手时另传裁图和标注。</template>
+          <template v-else>{{ isPages ? '对方决定是否保留图片。' : '服务端不保留图片。' }}</template>
+        </small>
         <p v-if="error" class="alert">{{ error }}</p>
       </template>
     </Modal>

@@ -92,7 +92,7 @@ async function send(item: Feedback) {
     if (!r.ok || !r.headers.get('Content-Type')?.includes('application/json')) throw new Error()
     const { status } = await r.json()
     if (status !== 'saved' && status !== 'duplicate') throw new Error()
-    return '纠错样本已保存'
+    return item.sample.edits.every(edit => edit.kind === 'confirm') ? '已保存「识别正确」反馈' : '纠错样本已保存'
   } finally {
     clearTimeout(timer)
     upload = undefined
